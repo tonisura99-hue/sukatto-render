@@ -58,7 +58,7 @@ const textUnits = (s: string) =>
 // ---------- B-05 白フチ（SVG のフィルタ。縁を太らせて白で塗り、絵の下に敷く） ----------
 const OUTLINE_PX = 7; // B の実測 6〜8px
 // 範囲＝絵の箱ぴったり（x=0 y=0 幅1 高さ1）。絵の端で切れている体（胸の下など）に白い帯が出ないように
-const OutlineDefs: React.FC = () => (
+export const OutlineDefs: React.FC = () => (
   <svg width={0} height={0} style={{ position: "absolute" }} aria-hidden>
     <defs>
       <filter id="v2-outline" x="0" y="0" width="1" height="1" colorInterpolationFilters="sRGB">
@@ -76,13 +76,13 @@ const OutlineDefs: React.FC = () => (
 // 変身のフィルタ（黒いシルエット・石化）の後に白フチ。モブ減彩（ghost）は薄くしたいので付けない。影は弱めて残す
 // 描画時間（④で実測・150コマ・concurrency 2・この PC）：白フチなし 43秒／この SVG の白フチ 142秒／
 //   ぼかしなしの白い影を8回重ねる案 507秒（やめた）。1本 約930コマで手元 約+10分
-const charFilterV2 = (slot: ShotChar): string =>
+export const charFilterV2 = (slot: ShotChar): string =>
   [charFilter(slot) ?? "", slot.ghost ? "" : "url(#v2-outline)", "drop-shadow(0 8px 14px rgba(0,0,0,0.35))"]
     .filter(Boolean)
     .join(" ");
 
 // 絵が無いとき（表情の絵の欠け）は normal に替える。行の途中で表情が替わる（face）ので、状態は「どの絵で失敗したか」だけ持つ
-const useCharSrc = (asset: string | undefined, fallbackName: string) => {
+export const useCharSrc = (asset: string | undefined, fallbackName: string) => {
   const [failed, setFailed] = React.useState<string | null>(null);
   const fallback = asset ? asset.replace(/[^/]+\.png$/, fallbackName) : undefined;
   const src = asset && failed === asset ? fallback : asset;
@@ -126,7 +126,7 @@ const loadV2Fonts = () => {
   }
   return v2FontsPromise;
 };
-const useV2Fonts = () => {
+export const useV2Fonts = () => {
   const [handle] = React.useState(() => delayRender("v2 の帯の字体を読み込む"));
   React.useEffect(() => {
     loadV2Fonts()
@@ -143,7 +143,7 @@ type BanLook = { label: string; bg: string; rule?: string; l1: BanLineLook; l2: 
 const DELA = `'V2Dela',${FONT}`;
 const REGGAE = `'V2Reggae',${FONT}`;
 // 字幕・手書きの字・「!?」（㉒ P1）。後ろの FONT は、この字体に無い字（絵文字など）だけに使われる
-const SUB_FONT = `'V2Noto',${FONT}`;
+export const SUB_FONT = `'V2Noto',${FONT}`;
 const RED_FILL = ["#ffe1e1", "#ff4040", "#d6000f", "#8f0008"];
 const RED_LAYERS: BanLayer[] = [
   { color: "#ff1f1f", w: 0.42, blur: 16, op: 0.75 },
@@ -246,7 +246,7 @@ const BannerBand: React.FC<{ look: BanLook; series: string; ep: string; idp: str
     </svg>
   </>
 );
-const ShortBannerV2: React.FC<ShortBannerInfo & { quipTimeline?: { from: number; quip: string }[] }> = ({
+export const ShortBannerV2: React.FC<ShortBannerInfo & { quipTimeline?: { from: number; quip: string }[] }> = ({
   series, episode, quip, quipTimeline,
 }) => {
   useV2Fonts();
@@ -303,7 +303,7 @@ export const BannerLabV2: React.FC<{ series?: string; episode?: string; looks?: 
 const SUB_TOP = 447; // B 444〜453（実測）
 const SUB_INNER = 8; // 白い縁（B 約8px）
 const SUB_OUTER = 12; // 黒い縁（B 9〜14px）
-const SUB_FILL: Record<string, string> = {
+export const SUB_FILL: Record<string, string> = {
   narration: "#2a13a9", // 語り（男）青紫＝B の実測の中ほど
   narration_f: "#e118e7", // 語り（女）桃紫＝B の実測の中ほど
   male: "#1259d6", // ここから下は案
@@ -358,7 +358,7 @@ const ShortSubV2: React.FC<{ text: string; punch?: boolean; speaker?: string; em
 // 置き場の計算は src/layoutV2.ts の markBoxes（⑧で移した）。view＝そのコマのカメラと人物の箱の位置
 //   → 画面の中（x≤1000）・字幕の下（y≥700）に収め、crash・大写しでは頭の左上へ回す（台帳 No.5・6）
 // mt0＝印ごとの出る時刻（人物の時計で）。書かなければ 0・4・8…コマ（④と同じ）。ビート mark で足した印はその時刻
-const MarksV2: React.FC<{ marks: string[]; mt0?: number[]; hx: number; hy: number; headPx: number; view?: MarkView }> = ({
+export const MarksV2: React.FC<{ marks: string[]; mt0?: number[]; hx: number; hy: number; headPx: number; view?: MarkView }> = ({
   marks, mt0, hx, hy, headPx, view,
 }) => {
   const frame = useCurrentFrame();
@@ -384,18 +384,18 @@ const MarksV2: React.FC<{ marks: string[]; mt0?: number[]; hx: number; hy: numbe
 };
 // そのコマのカメラ（画面 = s × 世界 + (dx, dy)）。big＝頭が画面いっぱい（crash・大写し）
 // fold＝奥の人の印を左右に折り返す割合（㉑・手前に2人目が入った割合＝layoutV2.ts の foldAngle）
-type CamView = { s: number; dx: number; dy: number; big?: boolean; fold?: number };
-const markView = (v: CamView | undefined, ox: number, oy: number): MarkView | undefined =>
+export type CamView = { s: number; dx: number; dy: number; big?: boolean; fold?: number };
+export const markView = (v: CamView | undefined, ox: number, oy: number): MarkView | undefined =>
   v ? { s: v.s, dx: v.dx, dy: v.dy, big: v.big, fold: v.fold, ox, oy } : undefined;
 
 // ---------- 人物（A-04 大きさ＋B-05 白フチ＋A-09 せり上がり＋A-14 怒りの顔の震え） ----------
 // A-09：A3 の実測（2コマごとの上がり幅 約270→255→150px＠720＝1080で405→383→225px・だんだん遅く）をそのまま並べる
-const RISE: Record<string, [number[], number[]]> = {
+export const RISE: Record<string, [number[], number[]]> = {
   rise: [[0, 2, 4, 6], [1013, 608, 225, 0]],
   rise2: [[0, 1, 2], [1000, 500, 0]], // A1：1コマで約330px@720＝2コマで出切る
 };
 const TREMBLE = 4; // A-14 ③ 怒りの表情（rage・angry）は細かく震える（±4px＝案）
-const isAngry = (slot: ShotChar) => /^(rage|angry)/.test(slot.expression ?? "");
+export const isAngry = (slot: ShotChar) => /^(rage|angry)/.test(slot.expression ?? "");
 // frame＝この人物の時計（ShotViewV2 が <Sequence from={t0}> で包む＝足された時・ショットの頭が0）
 // withFront＝手前に2人目が入った割合（0〜1・入場の6コマでなめらかに奥の人物を横へ）。view＝そのコマのカメラ（印の置き場に使う）
 const ShortCharV2: React.FC<{ slot: ShotChar; count: number; index: number; front?: boolean; withFront?: number; view?: CamView }> = ({
@@ -514,7 +514,7 @@ const ShortCloseupV2: React.FC<{ slot: ShotChar; view?: CamView }> = ({ slot, vi
 
 // 4分割（shot:"grid"）：今の ShortGrid に白フチだけ足した写し
 const GRID_BG = ["#ffe9a8", "#cfe8ff", "#ffd3e0", "#d5f5d0"];
-const ShortGridV2: React.FC<{ chars: ShotChar[] }> = ({ chars }) => {
+export const ShortGridV2: React.FC<{ chars: ShotChar[] }> = ({ chars }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   return (
@@ -554,7 +554,7 @@ const spikePath = (cx: number, cy: number, rx: number, ry: number, n: number, in
   return `M${pts.join("L")}Z`;
 };
 const BIG_BOX = { left: 590, top: 690, w: 460, h: 420 }; // y≈700〜1100（字幕の2行の下）・右寄せ（案）
-const GiantMarkV2: React.FC<{ text: string }> = ({ text }) => {
+export const GiantMarkV2: React.FC<{ text: string }> = ({ text }) => {
   useV2Fonts(); // ㉒ P1
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -585,7 +585,7 @@ const GiantMarkV2: React.FC<{ text: string }> = ({ text }) => {
 };
 
 // ---------- A-31 小物が1つずつ増える（6コマおき＝A5 約0.2秒）。t0＝出る時刻（ショットの頭から・ビート deco はその時刻） ----------
-const DecoItemV2: React.FC<{ deco: ShotDeco; index: number }> = ({ deco, index }) => {
+export const DecoItemV2: React.FC<{ deco: ShotDeco; index: number }> = ({ deco, index }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const pop = spring({ frame: frame - (deco.t0 ?? 4 + index * 6), fps, config: { damping: 11, stiffness: 150 } });
@@ -667,7 +667,7 @@ const KenBurnsV2: React.FC<{ bg: string }> = ({ bg }) => {
   );
 };
 // 背景だけ少し大きく描く（画面の弾み B-15 で 0.97 倍に縮んでも端が見えないように）
-const BG_OVERSCAN = 1.06;
+export const BG_OVERSCAN = 1.06;
 const BackgroundV2: React.FC<{ bg: string }> = ({ bg }) => {
   let inner: React.ReactNode;
   if (bg.startsWith("plain:")) inner = <AbsoluteFill style={{ background: bg.slice(6) }} />; // only … white の白地
@@ -683,7 +683,7 @@ const BackgroundV2: React.FC<{ bg: string }> = ({ bg }) => {
 
 // ---------- ショットの絵（絵の世界の層。カメラで動く） ----------
 // 人物は <Sequence from={t0}> で包む＝その人物の時計は足された時（ショットの頭）から。cut の後は t0 が負＝時計が続く
-const withClock = (c: ShotChar | ShotDeco, key: string, node: React.ReactNode) => (
+export const withClock = (c: ShotChar | ShotDeco, key: string, node: React.ReactNode) => (
   <Sequence key={key} from={Math.round(c.t0 ?? 0)} layout="none">
     {node}
   </Sequence>
@@ -776,7 +776,7 @@ const FlashOverlayV2: React.FC = () => {
 // 字の大きさは「弾み（spring の行き過ぎ 約1.17倍）でも箱に収まる」大きさにする（最大132px）。動き・色・縁は共用と同じ
 const LETTER_BOX = { left: 40, top: 700, width: 880, height: 190 };
 const LETTER_OVERSHOOT = 1.17;
-const PunchLetteringV2: React.FC<{ text: string }> = ({ text }) => {
+export const PunchLetteringV2: React.FC<{ text: string }> = ({ text }) => {
   useV2Fonts(); // ㉒ P1
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -837,7 +837,7 @@ const ShakeWrapV2: React.FC<{ cuts: Cut[]; starts: number[]; children: React.Rea
 };
 
 // cuts.json に "shots" が無い v2 の回（④の形）は、1行＝1ショット（ビートなし・カメラは push）で描く
-const shotsFromLines = (cuts: Cut[], starts: number[], durs: number[]): ShotV2[] =>
+export const shotsFromLines = (cuts: Cut[], starts: number[], durs: number[]): ShotV2[] =>
   cuts.map((cut, i) => ({
     from: starts[i],
     dur: durs[i],
@@ -856,7 +856,7 @@ const shotsFromLines = (cuts: Cut[], starts: number[], durs: number[]): ShotV2[]
     cams: [{ f: 0, kind: "push", amount: cut.shot === "closeup" ? 0.05 : 0.07 }],
   }));
 // ショットの列が行の列とすき間なく重なるか（尺を手で直した cuts.json などで食い違ったら、1行1ショットに戻す）
-const shotsTile = (shots: ShotV2[], total: number) => {
+export const shotsTile = (shots: ShotV2[], total: number) => {
   let f = 0;
   for (const s of shots) {
     if (s.from !== f || s.dur < 1 || !s.segs?.length) return false;

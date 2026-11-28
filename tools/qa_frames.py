@@ -8,6 +8,10 @@
     2. crash のカメラのショットの最初の状態 … 頭から6コマ目（寄りの途中）。状態が1つだけなら8割の所（寄りきったあと）も
     3. せり上がり（anim=rise）で始まる状態 … 頭から6コマ目（途中）＋7割の所
     4. それ以外 … 状態の6割の所（手前の人の入場〈6コマ〉が済んで、絵が落ち着いた所）
+  🆕 v3 の回（"style":"v3"・改善① 2026-11-28）だけ：動作の寄り（ショットに act＝指す・差し出す・叩く・取る）は、
+     弾みの山に加えて「出はじめ（頭から2コマ目）」も見る＝手が画面に入ってくる最初のコマは、山のコマに写らない
+     （差し出す手の手首の切り口が、出はじめの2〜3コマだけ見えた＝通しの動画の帯でしか見つからなかった）。
+     v2 の回の表は1バイトも変わらない（act は v3 の cuts.json にしか無い）。
   どの行も1コマ以上。上限（既定33＝1チャット40枚のうち7枚は拡大の切り出し用）を超える時は、
   前に選んだのと同じ構図（背景・人物と表情と手前・小物・寄り）の状態から落とす。
   ⚠️ 機械は「見る所」（新しい小物・新しい表情・直した所）を知らない＝表の「見る所」の列は手がかりだけ。
@@ -28,6 +32,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FPS = 30
 INSERT_PEAK = 11
+ACT_START = 2  # v3 の動作の寄り：手の出はじめ（頭の2コマは場面の変わり目の光で見えない＝3コマ目）
+STYLES = ("v2", "v3")  # v3 は v2 と同じ shots の形（tools/shots_v3.py が印を足すだけ）
 CRASH_MID = 6
 RISE_MID = 6
 
@@ -79,7 +85,8 @@ def states(cuts: dict) -> list[dict]:
                            "event": any(c.get("anim") in EVENT_ANIMS for c in g.get("chars", [])),
                            "front_in": any(c.get("front") for c in g.get("chars", []))
                            and not (merged and any(fr for _, _, fr in merged[-1]["who"])),
-                           "first": k == 0, "crash": crash, "lines": s.get("lines") or []})
+                           "first": k == 0, "crash": crash, "lines": s.get("lines") or [],
+                           "act": (s.get("act") or {}).get("kind") if cuts.get("style") == "v3" else None})
         out += merged
     return out
 
@@ -97,6 +104,8 @@ def pick(cuts: dict, max_n: int = 33) -> list[dict]:
         n = st["f1"] - st["f0"]
         frames = []
         if st["kind"] == "insert" and st["first"]:
+            if st["act"]:
+                frames.append((min(ACT_START, n - 1), f"動作の寄りの出はじめ（頭+{ACT_START}・{st['act']}）"))
             frames.append((min(INSERT_PEAK, n - 1), "寄りの弾みの山（頭+11）"))
         elif st["crash"] and st["first"]:
             frames.append((min(CRASH_MID, n - 1), "crash の途中（頭+6）"))
@@ -138,6 +147,8 @@ def pick(cuts: dict, max_n: int = 33) -> list[dict]:
         for c in sorted(cand, key=lambda c: (order.get(c["why"], 2), c["state"]["f1"] - c["state"]["f0"])):
             if len(cand) <= max_n:
                 break
+            if c["why"].startswith("動作の寄りの出はじめ"):  # v3：山のコマに写らない＝落とさない
+                continue
             if sum(1 for x in cand if x["line"] == c["line"]) > 1:
                 cand.remove(c)
     if len(cand) > max_n:
@@ -209,6 +220,15 @@ def selftest() -> int:
     small = pick(cuts, 5)
     check("上限で落としても行ごとに1コマ以上", sorted({c["line"] for c in small}), [1, 2, 3, 4])
     check("上限を守る", len(small) <= 5, True)
+    # v3：動作の寄りは出はじめも見る。v2 の cuts.json に act が紛れても表は変わらない
+    cuts["shots"][0]["act"] = {"kind": "dasu", "hand": "assets/hand/tenohira.png"}
+    check("v2 は act があっても表が同じ", [(c["frame"], c["why"]) for c in pick(cuts, 33)], got)
+    cuts["style"] = "v3"
+    got3 = [(c["frame"], c["why"]) for c in pick(cuts, 33)]
+    check("v3 の動作の寄り＝出はじめ（頭+2）と弾みの山", got3[:2],
+          [(2, "動作の寄りの出はじめ（頭+2・dasu）"), (11, "寄りの弾みの山（頭+11）")])
+    check("v3 でもほかのコマは同じ", got3[1:], got)
+    check("v3 で上限に当たっても出はじめは落とさない", (2 in [c["frame"] for c in pick(cuts, 5)], len(pick(cuts, 5)) <= 5), (True, True))
     print("✓ selftest 通過" if ok else "✗ selftest 失敗")
     return 0 if ok else 1
 
@@ -227,8 +247,8 @@ def main(argv: list[str]) -> int:
     max_n = int(argv[argv.index("--max") + 1]) if "--max" in argv else 33
     out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else ROOT / "out" / "qa" / slug / "frames.tsv"
     cuts = json.loads((ROOT / "episodes" / slug / "cuts.json").read_text(encoding="utf-8"))
-    if cuts.get("style") != "v2" or not cuts.get("shots"):
-        raise SystemExit("🔴 v2 の回（shots のある cuts.json）だけ")
+    if cuts.get("style") not in STYLES or not cuts.get("shots"):
+        raise SystemExit("🔴 v2・v3 の回（shots のある cuts.json）だけ")
     cand = pick(cuts, max_n)
     write_table(slug, cand, cuts, out)
     print(f"{out}（{len(cand)}コマ）")

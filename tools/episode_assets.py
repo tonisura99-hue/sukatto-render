@@ -133,7 +133,7 @@ def for_ref(slug: str, ref: str = "HEAD", show=None, tree_fn=None) -> dict:
     tree.update(tree_fn(["public/assets/"]))
     take, missing = resolve(files, dirs, optional, tree)
     return {"slug": slug, "ref": ref, "files": take, "missing": missing,
-            "bytes": sum(tree.get(p, 0) for p in take), "v2": cuts.get("style") == "v2"}
+            "bytes": sum(tree.get(p, 0) for p in take), "v2": cuts.get("style") in ("v2", "v3")}  # v3（改善①）も v2 の字体と素材の決まりで焼く
 
 
 # ---------- selftest（git に触らない） ----------

@@ -1,7 +1,8 @@
 import React from "react";
 import { Composition } from "remotion";
 import { SukattoVideo, totalFrames, FPS } from "./SukattoVideo";
-import { SukattoShortEntry, BannerLabV2 } from "./ShortV2";
+import { BannerLabV2 } from "./ShortV2";
+import { SukattoShortEntryV3 } from "./ShortV3";
 import { DEMO_CUTS } from "./demoCuts";
 
 export const RemotionRoot: React.FC = () => {
@@ -32,10 +33,10 @@ export const RemotionRoot: React.FC = () => {
       />
       {/* 縦型ショート（紙芝居型）: --props=episodes/shorts/<id>/cuts.json
           入口で切り替え：cuts.json に "style":"v2" がある回だけ src/ShortV2.tsx の新しい型（2026-11-13 ④）。
-          無い回は今の SukattoShort のまま */}
+          無い回は今の SukattoShort のまま。"style":"v3" の回は src/ShortV3.tsx（改善①・2026-11-27）＝入口は v3 の分かれ目を1段かぶせただけ */}
       <Composition
         id="SukattoShort"
-        component={SukattoShortEntry}
+        component={SukattoShortEntryV3}
         durationInFrames={totalFrames(DEMO_CUTS)}
         fps={FPS}
         width={1080}
