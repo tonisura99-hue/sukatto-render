@@ -15,7 +15,8 @@ export type PersonMeta = {
   backHead: { x: number; y: number; w: number; ar: number };
 };
 // ue＝服のように上の方をつかむ・tate＝台の上で立てておく（書かなければ寝かせる）・photo＝白いふちの写真にする
-export type SceneProp = { img: string; ar: number; k?: number; ue?: boolean; rot?: number; tate?: boolean; photo?: boolean };
+// gl・gr＝服（ue）をつかむ高さで、布が始まる所と終わる所（絵の左からの割合）。tools/scene_v4.py が絵から測る
+export type SceneProp = { img: string; ar: number; k?: number; ue?: boolean; rot?: number; tate?: boolean; photo?: boolean; gl?: number; gr?: number };
 export type SceneIn = {
   kind: SceneKind;
   a?: string; // 顔が見える人（配役名）
@@ -28,6 +29,7 @@ export type SceneIn = {
   tataku?: boolean; // a が台を叩く（dai）
   haru?: boolean; // b の手が物に付く（miru）
   shizuka?: boolean; // 静かに見せる（miseru）＝突きつけない・のけぞらない・当たりの線なし
+  tomeru?: boolean; // 落とさずに止める（suteru）＝「捨てるわよ」とおどすだけの行。あとの行で、その物がまた出てくる時
   flip?: boolean; // 左右を入れ替える
   now?: boolean; // 1コマ目から物が見えている（動画の最初のショット。入りの動きを省く）
   t?: number; // 動作の始まりのコマ（書かなければ型の決まり）
@@ -37,11 +39,11 @@ export type SceneIn = {
 };
 export type HeadSpec = { x: number; y: number; w: number };
 export type Hand = { kind: "grip" | "yubi" | "none"; x: number; y: number; size: number; rot: number; flip: boolean };
-export type ArmPose = { who: "a" | "b" | "c"; side: number; s: Pt; e: Pt; h: Pt; w: number; hand: Hand; layer: "behind" | "front" | "over"; cut: number }; // cut＝元の腕を切る横の線（頭の中心から・頭の幅の倍）
+export type ArmPose = { who: "a" | "b" | "c"; side: number; s: Pt; e: Pt; h: Pt; w: number; hand: Hand; layer: "behind" | "front" | "over"; cut: number; fold?: boolean }; // cut＝元の腕を切る横の線（頭の中心から・頭の幅の倍）。fold＝ひじで折りたたんだ腕（e がひじの点そのもの）
 export type PropPose = { img: string; x: number; y: number; w: number; h: number; rot: number; sc: number; lay?: number; photo?: boolean };
 export type ScenePose = {
   a?: HeadSpec; b?: HeadSpec; c?: HeadSpec;
-  prop?: PropPose; daiProp?: PropPose; arms: ArmPose[];
+  prop?: PropPose; daiProp?: PropPose; arms: ArmPose[]; cuts?: ArmCut[];
   daiY?: number; bin?: { x: number; y: number; w: number; h: number };
   aRecoil: number; // a がのけぞる量（0〜1）
   hit: number; // 叩いた・貼った・突きつけた瞬間からのコマ（-1＝まだ）
@@ -92,8 +94,22 @@ const armTo = (
   const e: Pt = [(s[0] + wrist[0]) / 2 + side * bow, Math.max(s[1], wrist[1]) + sag];
   return { who, side, s, e, h: wrist, w: hd.w * 0.185, hand, layer, cut };
 };
+// 服を胸の前で持つ腕：上腕を体の横に下ろし、ひじで折って、前腕を上へ立てる（手が肩と同じ高さに来るので、曲線1本だと輪がつぶれて、ひじが玉に見えた＝ep100 の検品 No.2）
+const FOLD_EL: Pt = [0.22, 0.28]; // ひじ：肩から外へ・下へ（頭の幅の倍）。外 0.1 は腕が棒2本・0.28 は翼に見えた（3案を並べて決めた）
+const foldArm = (m: PersonMeta, hd: HeadSpec, side: number, hand: Hand, wrist: Pt): ArmPose => {
+  const q = armTo("a", m, hd, side, hand, 0, 0, "behind", wrist); // 上腕は体の後ろに描く＝切り口も「後ろ」の決まりで
+  return { ...q, layer: "front", e: [q.s[0] + side * hd.w * FOLD_EL[0], q.s[1] + hd.w * FOLD_EL[1]], fold: true };
+};
+const YUBI = { x: 780, y: 1062, rot: 104, bow: 40, sag: 10, wrist: 66 }; // 指さす手：位置・向き・ひじの張りと下がり・手首までの長さ
+// 指の先（絵 yubisashi2.png の実測：手の中心から、横に高さの 0.159・上に 0.475）。描画・門番・当たりの線が同じ点を使う
+export const yubiTip = (h: Hand): Pt => {
+  const th = (h.rot * Math.PI) / 180, X = 0.159 * h.size * (h.flip ? -1 : 1), Y = -0.475 * h.size;
+  return [h.x + X * Math.cos(th) - Y * Math.sin(th), h.y + X * Math.sin(th) + Y * Math.cos(th)];
+};
+// 元の絵の腕を、手の高さから下だけ消す（描き足した手の下に、もう1本の前腕が残る＝No.11）
+export type ArmCut = { who: ArmPose["who"]; side: number; cut: number };
+const MOTSU_DAI = 1700; // 物を両手で持つ人の手前の台（腕を描き足した体は、下が細い柱に見える＝No.1）
 const MIRU_TOP = 768; // 壁の物の上の端（寄りきっても字幕の下に収まる高さ）
-const WATASU_DROP = 0.15; // 渡す腕の肩の下げ（頭の幅の倍）
 const WATASU_SUM = 996; // watasu の2人の x の和。左右を入れ替えても、右の人がボタンの列（x940）に入らない
 const NONE: PersonMeta = {
   skin: "#ffc89d", sleeve: "#888888", cuff: "#666666", bare: false, shY: 0.72, shL: -0.25, shR: 0.25, cutL: -0.25, cutR: 0.25, grip: "", back: "",
@@ -117,23 +133,30 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
     // 両手で持つ。f0〜7 で下から持ち上げ、t で画面へ突き出す
     const a: HeadSpec = { x: W / 2, y: 985, w: 560 };
     out.a = a;
+    if (s.dai) out.daiY = MOTSU_DAI;
     if (s.prop) {
       const b = fit(s.prop, 640, 500);
       const lift = 1 - outBack(ramp(fi, 0, 8));
       const push = s.t === undefined ? 0 : outBack(ramp(f, s.t, s.t + 5));
       const sc = 1 + 0.16 * push;
-      const y = 1292 + b.h / 2 + lift * 420 + push * 18;
+      const y = (s.prop.ue ? 1328 : 1292) + b.h / 2 + lift * 420 + push * 18; // 服は、えり元が見えるだけあごから離す
       const rot = Math.sin(f / 5) * 1.6;
-      out.prop = place(s.prop, b.w, b.h, W / 2, y, rot, sc);
+      // 服（ue）は、つかむ高さの布のふちを体の真ん中にそろえる＝左右の手が同じ深さで掛かる（絵の余白が左右でちがう＝No.3）
+      const gl = s.prop.ue ? s.prop.gl ?? 0.08 : 0, gr = s.prop.ue ? s.prop.gr ?? 0.92 : 1;
+      const half = ((gr - gl) / 2) * b.w * sc;
+      out.prop = place(s.prop, b.w, b.h, W / 2 - ((gl + gr) / 2 - 0.5) * b.w * sc, y, rot, sc);
       const hs = a.w * 0.3;
       // 服（ue）＝肩のあたりをつかむ。札・紙＝下の角を、指先だけ掛けて持つ（字を隠さない）
-      const gy = y + (s.prop.ue ? -0.25 : 0.3) * b.h * sc;
+      // 肩より広い紙は、腕が紙に隠れて手だけが宙に浮く → 下の角を、下から立てた前腕で持つ
+      const wide = !s.prop.ue && half > a.w * 0.42;
+      const gy = y + (s.prop.ue ? -0.25 : wide ? 0.42 : 0.3) * b.h * sc;
       for (const side of [-1, 1]) {
-        const gx = W / 2 + side * (s.prop.ue ? (b.w * sc * 0.8) / 2 - hs * 0.06 : (b.w * sc) / 2 + hs * 0.16);
+        const gx = W / 2 + side * (half + hs * (wide ? 0.06 : 0.16)); // 指先が、ふちから手の大きさの2割だけ内へ
         const hand: Hand = { kind: "grip", x: gx, y: gy, size: hs, rot: 0, flip: side > 0 };
-        // 服を胸の前で持つ＝ひじは体の横の下（外へ張ると、半そでのひじが丸い玉に見える）。手首は手の絵の中へ（そで口の角が外に出ない）
-        out.arms.push(s.prop.ue ? armTo("a", pm(s.a), a, side, hand, 74, 230, "front", [gx + side * hs * 0.16, gy + 16])
-          : armTo("a", pm(s.a), a, side, hand, 60, 130, "front", [gx + side * hs * 0.34, gy + 10]));
+        // 手首は手の絵の中へ（外だと、そで口の角や肌色の玉が手の外に出る＝No.12・No.19）
+        if (s.prop.ue) out.arms.push(foldArm(pm(s.a), a, side, hand, [gx + side * hs * 0.1, gy + 14]));
+        else if (wide) out.arms.push({ ...foldArm(pm(s.a), a, side, hand, [gx + side * hs * 0.08, gy + 14]), e: [gx + side * hs * 0.14, gy + a.w * 0.25] });
+        else out.arms.push(armTo("a", pm(s.a), a, side, hand, 10, 20, "front", [gx + side * hs * 0.06, gy + 4]));
       }
       if (s.t !== undefined && f >= s.t) out.hit = f - s.t;
     }
@@ -154,12 +177,15 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const inn = outBack(ramp(f, t0 - 3, t0 + 3));
       const jab = (k: number) => Math.max(0, Math.sin(Math.PI * ramp(f, t0 + k, t0 + k + 7)));
       const j = Math.max(jab(4), jab(14), jab(24));
-      const x = lerp(600, 770, inn) + j * 34;
-      const y = lerp(1400, 1022, inn) + j * 26;
-      const hand: Hand = { kind: "yubi", x, y, size: 232, rot: 116, flip: false };
-      out.arms.push(armTo("a", pm(s.a), a, 1, hand, 70, 30, "behind", [x - 60, y - 35])); // 手首（YUBI_WRIST）＝手のひらの付け根。ひじから上へ伸ばした腕の先で、手首を曲げて指す
+      const x = lerp(600, YUBI.x, inn) + j * 34;
+      const y = lerp(1400, YUBI.y, inn) + j * 20;
+      // 手の絵は人さし指が右の端。裏返してから回す＝人さし指がいちばん上に来る（裏返さないと、こぶしの下から指が出て「親指を下に向けた手」に見える＝No.5）
+      const hand: Hand = { kind: "yubi", x, y, size: 232, rot: YUBI.rot, flip: true };
+      const th = (YUBI.rot * Math.PI) / 180;
+      out.arms.push(armTo("a", pm(s.a), a, 1, hand, YUBI.bow, YUBI.sag, "behind", [x - Math.sin(th) * YUBI.wrist, y + Math.cos(th) * YUBI.wrist]));
       if (f >= t0 + 7) out.hit = f - (t0 + 7);
-      out.hitAt = [872, 1086]; // 線が画面の端で切れない所
+      const tip = yubiTip({ ...hand, x: YUBI.x, y: YUBI.y });
+      out.hitAt = [tip[0] - 18, tip[1]]; // 指の先の少し手前＝線が指の先から広がる
     }
     out.bTremble = s.yubi ? 3 : 0;
     out.focus = [470, 1090];
@@ -231,7 +257,7 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
         const x = W / 2 + side * lerp(300, 322, down);
         const y = lerp(1230, 1668, down);
         const hand: Hand = { kind: "grip", x, y, size: 190, rot: side < 0 ? 90 : -90, flip: side > 0 };
-        out.arms.push(armTo("a", pm(s.a), a, side, hand, lerp(150, 96, down), lerp(120, -90, down), "over", [x + side * 2, y - 62]));
+        out.arms.push(armTo("a", pm(s.a), a, side, hand, lerp(150, 96, down), lerp(120, -90, down), "behind", [x + side * 2, y - 62]));
       }
       if (since >= 0) out.hit = since;
       out.hitAt = [W / 2, 1660];
@@ -246,15 +272,16 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const b = fit(s.prop, 400, 440);
       const t0 = s.t ?? Math.round(dur * 0.62);
       const inn = outBack(ramp(fi, 0, 7));
-      const drop = easeIn(ramp(f, t0, t0 + 8));
+      const drop = s.tomeru ? 0 : easeIn(ramp(f, t0, t0 + 8));
+      const dip = s.tomeru ? outBack(ramp(f, t0, t0 + 5)) * 120 : 0; // ごみ箱へ突っこむ寸前で止める
       const x = 775;
       const y0 = lerp(1100, 1330, inn);
       const swing = Math.sin(f / 4) * 6 * (1 - drop);
-      out.prop = place(s.prop, b.w, b.h, x + swing * 3, y0 + drop * 620, 6 + swing);
+      out.prop = place(s.prop, b.w, b.h, x + swing * 3, y0 + dip + drop * 620, 6 + swing);
       const hs = 184;
-      const hy = y0 - b.h / 2 + 24 - drop * 50;
+      const hy = y0 + dip - b.h / 2 + 24 - drop * 50;
       out.arms.push(armTo("a", pm(s.a), a, 1, { kind: "grip", x: x + 4, y: hy, size: hs, rot: 72, flip: false }, 60, 60, "behind", [x - 22, hy - 20]));
-      if (f >= t0 + 6) out.hit = f - (t0 + 6);
+      if (f >= t0 + 6 && !s.tomeru) out.hit = f - (t0 + 6);
       out.hitAt = [775, 1530];
     }
     out.focus = [540, 1160];
@@ -273,20 +300,27 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const hs = 150;
       const lx = x - b.w / 2 + hs * 0.1 - easeOut(ramp(f, t0 + 9, t0 + 17)) * 90;
       const rx = x + b.w / 2 - hs * 0.1 + (1 - easeOut(ramp(f, t0 - 6, t0))) * 70;
-      out.arms.push(armTo("a", pm(s.a), out.a, 1, { kind: "grip", x: lx, y: y + 10, size: hs, rot: 0, flip: false }, 10, 90, "front", [lx - hs * 0.14, y + 16], WATASU_DROP)); // 手首は手の絵の中へ（外だと、肌の角がとげに見える）
-      out.arms.push(armTo("c", pm(s.c), out.c, -1, { kind: "grip", x: rx, y: y + 10, size: hs, rot: 0, flip: true }, 10, 90, "front", [rx + hs * 0.14, y + 16], WATASU_DROP));
+      // 手首は手の絵の中へ（外だと、肌の角がとげに見える）。腕は体の後ろから出す＝No.10
+      // 手が肩の真下に来たら、ひじの下がりを浅く（深いままだと、腕が手の下を回って、そでの底が手の下からのぞく）
+      const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, wx: number) => {
+        const far = clamp01(Math.abs(wx - shoulder(pm(s[who]), hd, side, who === "c")[0]) / 190);
+        out.arms.push(armTo(who, pm(s[who]), hd, side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 10, 90 * far, "behind", [wx, y + 10]));
+      };
+      give("a", out.a, 1, lx, lx - hs * 0.1);
+      give("c", out.c, -1, rx, rx + hs * 0.1);
+      if (p > 0.75) out.cuts = [{ who: "c", side: 1, cut: (y - 26 - out.c.y) / out.c.w }]; // 手の絵（高さ116px）の後ろで消えきる高さ
     }
     out.focus = [W / 2, 1140];
   } else {
     // narabu：a と、全身の物（着た人・家など）が並ぶ
-    out.a = { x: 330, y: 1010, w: 520 };
+    out.a = { x: 318, y: 1175, w: 560 }; // 手前に大きく＝手の無いそでが下まで伸びる所を短く（No.8）
     if (s.prop) {
       const b = fit(s.prop, 470, 960);
       const inn = outBack(ramp(fi, 1, 8));
       const hop = -Math.abs(Math.sin((f * Math.PI * 1.6) / 30)) * 16;
-      out.prop = place(s.prop, b.w, b.h, 770, 1790 - b.h / 2 + (1 - inn) * 700 + hop, Math.sin(f / 7) * 1.6);
+      out.prop = place(s.prop, b.w, b.h, 780, 1862 - b.h / 2 + (1 - inn) * 700 + hop, Math.sin(f / 7) * 1.6);
     }
-    out.focus = [560, 1160];
+    out.focus = [560, 1200];
   }
   return out;
 };
@@ -299,7 +333,7 @@ const mirror = (p: ScenePose, sum = W): ScenePose => {
   return {
     ...p, a: hd(p.a), b: hd(p.b), c: hd(p.c), prop: pr(p.prop), daiProp: pr(p.daiProp),
     arms: p.arms.map((m) => ({ ...m, side: -m.side, s: mx(m.s), e: mx(m.e), h: mx(m.h), hand: { ...m.hand, x: sum - m.hand.x, rot: -m.hand.rot, flip: !m.hand.flip } })),
-    bin: p.bin ? { ...p.bin, x: sum - p.bin.x } : undefined, hitAt: p.hitAt ? mx(p.hitAt) : undefined, focus: mx(p.focus),
+    bin: p.bin ? { ...p.bin, x: sum - p.bin.x } : undefined, hitAt: p.hitAt ? mx(p.hitAt) : undefined, focus: mx(p.focus), cuts: p.cuts?.map((c) => ({ ...c, side: -c.side })),
   };
 };
 export const scenePose = (s: SceneIn, f: number, dur: number): ScenePose => (

@@ -37,12 +37,36 @@ const splitQ = (s: Pt, e: Pt, h: Pt, t: number): [Pt, Pt] => {
   const q0 = m(s, e);
   return [q0, m(q0, m(e, h))];
 };
-const ArmsSvg: React.FC<{ arms: ArmPose[]; people: (who: ArmPose["who"]) => PersonMeta | undefined }> = ({ arms, people }) => (
+// part＝折った腕（fold）の片方だけ：upper＝上腕（体の後ろに描く）・fore＝前腕（体の前に描く）。1本で前に描くと、肩が玉になってエプロンに重なる
+const ArmsSvg: React.FC<{ arms: ArmPose[]; people: (who: ArmPose["who"]) => PersonMeta | undefined; part?: "upper" | "fore" }> = ({ arms, people, part }) => (
   <svg width={W} height={H + 400} style={{ position: "absolute", left: 0, top: 0, overflow: "visible", filter: "url(#v4-paper)" }}>
     {arms.map((a, i) => {
       const m = people(a.who);
-      if (!m) return null;
+      if (!m || (part === "upper" && !a.fold)) return null;
       const d = `M${a.s[0]},${a.s[1]}Q${a.e[0]},${a.e[1]} ${a.h[0]},${a.h[1]}`;
+      if (a.fold) { // ひじで折った腕：上腕（そで）→ 前腕の順に重ねる
+        const at = (p: Pt, q: Pt, t: number): Pt => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        const ln = (p: Pt, q: Pt) => `M${p[0]},${p[1]}L${q[0]},${q[1]}`;
+        const el = a.e, nude = m.sleeve === m.skin, up = part !== "fore", fore = part !== "upper";
+        if (m.bare || nude) {
+          return (
+            <g key={i} fill="none">
+              {up ? <path d={ln(a.s, el)} stroke={m.skin} strokeWidth={a.w * 0.78} strokeLinecap="round" /> : null}
+              {nude || !up ? null : <path d={ln(a.s, at(a.s, el, 0.56))} stroke={m.cuff} strokeWidth={a.w * 1.04} />}
+              {nude || !up ? null : <path d={ln(a.s, at(a.s, el, 0.46))} stroke={m.sleeve} strokeWidth={a.w} />}
+              {up ? <circle cx={a.s[0]} cy={a.s[1]} r={(a.w / 2) * (nude ? 0.78 : 1)} fill={m.sleeve} /> : null}
+              {fore ? <path d={ln(el, a.h)} stroke={m.skin} strokeWidth={a.w * 0.78} strokeLinecap="round" /> : null}
+            </g>
+          );
+        }
+        return (
+          <g key={i} fill="none">
+            {up ? <path d={ln(a.s, el)} stroke={m.sleeve} strokeWidth={a.w} strokeLinecap="round" /> : null}
+            {fore ? <path d={ln(at(el, a.h, 0.12), a.h)} stroke={m.cuff} strokeWidth={a.w * 0.92 + 7} /> : null}
+            {fore ? <path d={ln(el, a.h)} stroke={m.sleeve} strokeWidth={a.w * 0.92} strokeLinecap="round" /> : null}
+          </g>
+        );
+      }
       if (m.sleeve === m.skin) { // 袖なし＝腕ぜんぶが肌（太さも1本でそろえる）
         return <path key={i} d={d} fill="none" stroke={m.skin} strokeWidth={a.w * 0.88} strokeLinecap="round" />;
       }
@@ -105,17 +129,20 @@ const PropImg: React.FC<{ p: PropPose }> = ({ p }) => {
 // 新しい腕を付ける側だけ、元の絵の腕を消す（肩より下で、肩の点より外を切る）。消さないと腕が4本に見える
 // 横に切る線は、新しい腕の肩の高さ（cut）と同じ＝肩を下げた腕でも、切り口の段が肩の丸に隠れる
 type ArmSide = { side: number; cut: number };
+const CUT_SOFT = 24; // 切り口をぼかす幅（px）。硬い線だと、そでの途中に横一文字の段が見える
 const armMask = (L: Layout3, m: PersonMeta | undefined, flip: boolean, sides: ArmSide[]): React.CSSProperties => {
   if (!m || !sides.length) return {};
   const l = sides.find((s) => s.side < 0), r = sides.find((s) => s.side > 0);
   const x0 = l ? L.hx + cutX(m, -1, flip) * L.headPx : 0;
   const x1 = r ? L.hx + cutX(m, 1, flip) * L.headPx : L.w;
   const g = "linear-gradient(#000,#000)";
-  const yOf = (s?: ArmSide) => (s ? L.hy + s.cut * L.headPx : 0);
+  const soft = `linear-gradient(#000 calc(100% - ${CUT_SOFT}px),rgba(0,0,0,0))`;
+  const yOf = (s?: ArmSide) => (s ? L.hy + s.cut * L.headPx + CUT_SOFT : 0); // 線の下でぼかす＝線の上にある髪の先は、はっきり残る
   // 左の外がわ（切る線まで）・右の外がわ（切る線まで）・真ん中（下まで全部）
   const o = {
-    image: `${g},${g},${g}`, size: `${x0 + 1}px ${yOf(l)}px,${L.w - x1 + 1}px ${yOf(r)}px,${x1 - x0}px 100%`,
-    position: `0 0,${x1 - 1}px 0,${x0}px 0`, repeat: "no-repeat",
+    // 重ね代 3px＝1px だと、置き方しだいで顔の真ん中に縦の細い線が出る（ep100 の1コマ目・検品 No.6）
+    image: `${soft},${soft},${g}`, size: `${x0 + 3}px ${yOf(l)}px,${L.w - x1 + 3}px ${yOf(r)}px,${x1 - x0}px 100%`,
+    position: `0 0,${x1 - 3}px 0,${x0}px 0`, repeat: "no-repeat",
   };
   return {
     maskImage: o.image, maskSize: o.size, maskPosition: o.position, maskRepeat: o.repeat,
@@ -154,13 +181,17 @@ const shoulderMove = (a: ArmPose, hd: HeadSpec, m: ReturnType<typeof rigMove>): 
   const e = mv(a.e);
   return { ...a, s: mv(a.s), e: [(a.e[0] + e[0]) / 2, (a.e[1] + e[1]) / 2] };
 };
-// 人物1人。behind＝体の後ろ・front＝体の前に、いっしょに動く物を重ねる
+// 体の後ろから腕を出す型：腕と体で1枚の切り絵にして、影も1つ。別々に影を付けると、体の影が腕に落ちて、そでの色が途中で変わる
+const CutOut: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ position: "absolute", left: 0, top: 0, width: W, height: H, filter: SHADOW }}>{children}</div>
+);
+// 人物1人。behind＝体の後ろ（影は体と1つ）・front＝体の前に、いっしょに動く物を重ねる。part＝体だけ・気持ちの印だけを描く（CutOut に入れる時）
 const sceneMark = (v: ReturnType<typeof markView>) => (v ? { ...v, low: SCENE_MARK } : v);
 const Rig: React.FC<{
   slot: ShotChar; head: HeadSpec; index: number; talk: number; flip: boolean; CharImg: CharImg; view?: CamView;
   recoil?: number; tremble?: number; calm?: number; behind?: React.ReactNode; front?: React.ReactNode; isBack?: boolean;
-  meta?: PersonMeta; armSides?: ArmSide[]; noOver?: boolean;
-}> = ({ slot, head, index, talk, flip, CharImg, view, recoil = 0, tremble = 0, calm = SCENE_CALM, behind, front, isBack, meta, armSides = [], noOver }) => {
+  meta?: PersonMeta; armSides?: ArmSide[]; noOver?: boolean; part?: "body" | "marks";
+}> = ({ slot, head, index, talk, flip, CharImg, view, recoil = 0, tremble = 0, calm = SCENE_CALM, behind, front, isBack, meta, armSides = [], noOver, part }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const s2: ShotChar = { ...slot, flip };
@@ -177,14 +208,16 @@ const Rig: React.FC<{
       position: "absolute", left: L.left, top: L.top, width: L.w, height: L.h, transformOrigin: `${L.hx}px ${L.hy}px`,
       transform: `translate(${tx}px,${ty}px) rotate(${m.rot}deg) scale(${m.sx},${m.sy})`,
     }}>
-      {behind ? <div style={inner}>{behind}</div> : null}
-      <div style={{ filter: SHADOW, position: "absolute", left: 0, top: 0, width: L.w, height: L.h }}>
-        <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: H * 2, ...armMask(L, meta, flip, armSides) }}>
-          {src ? <CharImg slot={s2} L={L} src={src} onError={onError} mouthOn={mouthOn} plain /> : null}
+      {part === "marks" ? null : (
+        <div style={{ filter: part ? undefined : SHADOW, position: "absolute", left: 0, top: 0, width: L.w, height: L.h }}>
+          {behind ? <div style={inner}>{behind}</div> : null}
+          <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: H * 2, ...armMask(L, meta, flip, armSides) }}>
+            {src ? <CharImg slot={s2} L={L} src={src} onError={onError} mouthOn={mouthOn} plain /> : null}
+          </div>
         </div>
-      </div>
+      )}
       {front ? <div style={inner}>{front}</div> : null}
-      {slot.marks?.length ? (
+      {part !== "body" && slot.marks?.length ? (
         <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={sceneMark(markView(view, L.left, L.top))} />
       ) : null}
     </div>
@@ -228,9 +261,9 @@ export const SceneV4: React.FC<{
   const slotOf = (label?: string) => seg.chars.find((c) => c.label === label);
   const metaOf = (who: ArmPose["who"]) => scene.people[(who === "a" ? scene.a : who === "b" ? scene.b : scene.c) ?? ""];
   const layer = (who: ArmPose["who"], l: ArmPose["layer"]) => p.arms.filter((a) => a.who === who && a.layer === l);
-  const arms = (list: ArmPose[]) => (list.length ? <ArmsSvg arms={list} people={metaOf} /> : null);
+  const arms = (list: ArmPose[], part?: "upper" | "fore") => (list.length ? <ArmsSvg arms={list} people={metaOf} part={part} /> : null);
   const hands = (list: ArmPose[]) => list.map((a, i) => <HandImg key={i} hand={a.hand} m={metaOf(a.who)} />);
-  const sidesOf = (who: ArmPose["who"]): ArmSide[] => p.arms.filter((a) => a.who === who).map((a) => ({ side: a.side, cut: a.cut }));
+  const sidesOf = (who: ArmPose["who"]): ArmSide[] => [...p.arms, ...(p.cuts ?? [])].filter((a) => a.who === who).map((a) => ({ side: a.side, cut: a.cut }));
   const aSlot = slotOf(scene.a);
   const cSlot = slotOf(scene.c);
   // 人は自分のいる側から入る（flip＝a が右）。渡す場面は、内がわへ行きすぎない（2人の頭が重なる）
@@ -258,15 +291,21 @@ export const SceneV4: React.FC<{
       q.who === "b" ? BACK_CALM : SCENE_CALM, q.who === "a" ? p.aRecoil : 0, q.who === "b", noOver));
   }));
   const heldByA = scene.kind === "motsu";
-  const aNode = aSlot && p.a ? clock(aSlot, `a-${scene.a}`, (
-    <Rig slot={aSlot} head={p.a} index={ia} talk={talkOf(aSlot.label)} flip={flip} CharImg={CharImg} view={view} recoil={p.aRecoil} noOver={noOver}
+  const aRig = (part?: "body" | "marks") => (aSlot && p.a ? clock(aSlot, `a-${scene.a}-${part ?? ""}`, (
+    <Rig slot={aSlot} head={p.a} index={ia} talk={talkOf(aSlot.label)} flip={flip} CharImg={CharImg} view={view} recoil={p.aRecoil} noOver={noOver} part={part}
       meta={metaOf("a")} armSides={sidesOf("a")}
-      behind={scene.kind === "kata" && layer("a", "behind").length ? <>{arms(layer("a", "behind"))}{hands(layer("a", "behind"))}</> : null}
-      front={heldByA ? <>{arms(layer("a", "front"))}{prop}{hands(layer("a", "front"))}</> : null} />
-  )) : null;
-  const cNode = cSlot && p.c ? clock(cSlot, `c-${scene.c}`, (
-    <Rig slot={cSlot} head={p.c} index={ic} talk={talkOf(cSlot.label)} flip={!flip} CharImg={CharImg} view={view} noOver={noOver} meta={metaOf("c")} armSides={sidesOf("c")} />
-  )) : null;
+      behind={scene.kind === "kata" && layer("a", "behind").length ? <>{arms(layer("a", "behind"))}{hands(layer("a", "behind"))}</> : heldByA ? arms(layer("a", "front"), "upper") : null}
+      front={heldByA && part !== "marks" ? <>{arms(layer("a", "front"), "fore")}{prop}{hands(layer("a", "front"))}</> : null} />
+  )) : null);
+  const cRig = (part?: "body" | "marks") => (cSlot && p.c ? clock(cSlot, `c-${scene.c}-${part ?? ""}`, (
+    <Rig slot={cSlot} head={p.c} index={ic} talk={talkOf(cSlot.label)} flip={!flip} CharImg={CharImg} view={view} noOver={noOver} part={part} meta={metaOf("c")} armSides={sidesOf("c")} />
+  )) : null);
+  const aNode = aRig();
+  // 腕を体の後ろから出す人（台・捨てる・渡す）
+  const armed = (who: "a" | "c") => {
+    const rig = who === "a" ? aRig : cRig;
+    return <><CutOut>{outArms(armsIn.filter((q) => q.who === who))}{rig("body")}</CutOut>{rig("marks")}</>;
+  };
   const bNode = bSlot && p.b ? (
     <div key="b" style={{ position: "absolute", left: 0, top: 0, width: W, height: H, filter: scene.kind === "kata" ? "blur(1.2px)" : undefined }}>
       <Rig slot={bSlot} head={p.b} index={1} talk={0} flip={flip} CharImg={CharImg} tremble={p.bTremble} calm={BACK_CALM} isBack />
@@ -282,25 +321,33 @@ export const SceneV4: React.FC<{
   const daiNode = p.daiY !== undefined ? <Dai key="dai" y={p.daiY} /> : null;
 
   let body: React.ReactNode;
-  if (scene.kind === "motsu") body = aNode;
+  if (scene.kind === "motsu") body = <>{aNode}{daiNode}</>;
   else if (scene.kind === "kata") body = <>{aNode}{daiNode}{p.daiProp ? <PropImg p={p.daiProp} /> : null}{hit}{bNode}</>;
   else if (scene.kind === "miseru") body = <>{aNode}{daiNode}{hit}{prop}{outArms(p.arms)}{hands(p.arms)}{bNode}</>;
   else if (scene.kind === "miru") body = <>{hit}{prop}{outArms(p.arms)}{hands(p.arms)}{bNode}</>;
-  else if (scene.kind === "dai") body = <>{aNode}{daiNode}{hit}{prop}{outArms(armsIn)}{hands(armsIn)}</>;
+  else if (scene.kind === "dai") {
+    // 腕は体の後ろから出す（前に重ねると、肩が玉に見える＝検品 No.21）。台の手前へ出た所だけ、同じ腕をもう一度、台の上に描く
+    body = (
+      <>
+        {armed("a")}{daiNode}{hit}{prop}
+        <div style={{ position: "absolute", left: 0, top: 0, width: W, height: H + 400, clipPath: `inset(${p.daiY ?? 0}px -200px 0 -200px)` }}>{outArms(armsIn)}</div>
+        {hands(armsIn)}
+      </>
+    );
+  }
   else if (scene.kind === "suteru") {
     const b = p.bin!;
     const bs: React.CSSProperties = { position: "absolute", left: b.x - b.w / 2, top: b.y, width: b.w, height: b.h };
     body = (
       <>
-        {outArms(armsIn)}
-        {aNode}
+        {armed("a")}
         <Img src={staticFile("assets/scene/gomibako_ushiro.png")} style={bs} />
         {prop}{hands(armsIn)}
         <Img src={staticFile("assets/scene/gomibako_mae.png")} style={{ ...bs, filter: SHADOW }} />
         {hit}
       </>
     );
-  } else if (scene.kind === "watasu") body = <>{aNode}{cNode}{daiNode}{outArms(armsIn)}{prop}{hands(armsIn)}</>;
+  } else if (scene.kind === "watasu") body = <>{armed("a")}{armed("c")}{daiNode}{prop}{hands(armsIn)}</>;
   else body = <>{aNode}{prop}</>;
   return <AbsoluteFill style={{ transform: shx || shy ? `translate(${shx}px,${shy}px)` : undefined }}>{body}</AbsoluteFill>;
 };

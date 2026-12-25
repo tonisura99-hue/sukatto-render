@@ -739,7 +739,8 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
           <AbsoluteFill style={{ filter: bgFilter || undefined }}>
             {act ? <ActBgV3 kind={act.kind} /> : mood ? <MoodBgV3 kind={mood} /> : <BackgroundV3 bg={bg} seed={shot.from} scene={scene ? (scene.kind === "miru" ? "wall" : "flow") : undefined} />}
           </AbsoluteFill>
-          {dof ? <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 56%, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%)" }} /> : null}
+          {/* 端の暗がり。四方へ 40px 広く塗る（揺れで画面が少し縮んだコマに、端に明るい線が出た＝ep100 の検品 No.20）。中心と半径は px＝濃さは前と同じ */}
+          {dof ? <div style={{ position: "absolute", left: -40, top: -40, width: W + 80, height: H + 80, background: `radial-gradient(${(W / 2) * Math.SQRT2}px ${H * 0.56 * Math.SQRT2}px at ${W / 2 + 40}px ${H * 0.56 + 40}px, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%)` }} /> : null}
           {sk === "closeup" && chars[0]
             ? withClock(chars[0], `cl-${chars[0].label}`,
               <ShortCloseupV3 slot={chars[0]} view={camView} talk={talkOf(chars[0].label)} mood={mood} />)
@@ -926,7 +927,8 @@ export const SukattoShortV3: React.FC<{ cuts: CutV3[]; banner?: ShortBannerInfo;
       <svg width={0} height={0} style={{ position: "absolute" }} aria-hidden>
         <defs>
           <filter id="v3-hblur" x="-0.02" y="0" width="1.04" height="1" colorInterpolationFilters="sRGB">
-            <feGaussianBlur stdDeviation="6 0" />
+            {/* ep100 の検品 No.9：6 だと、そでとエプロンの境まで 22px にじんだ → 2 */}
+            <feGaussianBlur stdDeviation="2 0" />
             {/* 段②（粗3）：ぼけた体の輪郭を立て直す（透明度だけ急に＝白フチがくっきり乗る） */}
             <feComponentTransfer><feFuncA type="linear" slope={8} intercept={-3.5} /></feComponentTransfer>
           </filter>

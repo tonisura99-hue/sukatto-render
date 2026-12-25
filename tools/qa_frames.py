@@ -76,7 +76,7 @@ def scene_action(sc: dict, dur: int) -> tuple[int, str] | None:
     if k == "miru" and sc.get("haru"):
         return 6, "貼った瞬間"
     if k == "suteru":
-        return (t if t is not None else round(dur * .62)) + 5, "落とした瞬間"
+        return (t if t is not None else round(dur * .62)) + 5, "寸前で止めた瞬間" if sc.get("tomeru") else "落とした瞬間"
     if k == "watasu":
         return round(t if t is not None else dur * .22) + 5, "渡している途中"
     if k == "motsu" and t is not None:
