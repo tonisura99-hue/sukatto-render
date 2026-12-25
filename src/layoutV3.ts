@@ -63,6 +63,7 @@ const box = (slot: CharSlot, headPx: number, cx: number, cy: number): Layout3 =>
   }
   return { left: cx - hx, top, w, h, hx, hy, headPx, ext, stripTop, stripH };
 };
+export const box3 = box; // v4（場面を組む・layoutV4.ts）も同じ箱を使う
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
 
@@ -114,6 +115,7 @@ export const bottomEdgeY3 = (L: Layout3, m: { ty: number; rot: number; sx: numbe
   const r = (m.rot * Math.PI) / 180;
   return Math.min(...[-L.hx, L.w - L.hx].map((dx) => L.top + L.hy + m.ty + Math.sin(r) * dx * m.sx + Math.cos(r) * D * m.sy));
 };
+export const SLIDE3 = 340; // 横すべりの入りの距離（v4 の手と物も同じ数を使う）
 export const charMotion3 = (
   slot: { anim?: string; entrance?: string; expression?: string; fall?: boolean },
   L: Layout3, index: number, talk: number, frame: number, sp: Springs3,
@@ -162,7 +164,7 @@ export const charMotion3 = (
   } else if (entrance === "slide") {
     // 6つ目（K18）：横すべりの行きすぎ（ばねが 1 を越えた分＝約 68px）と振り子の最初の一振りが同じ向きに重なり、
     //   1人のショットの頭が右へ 95〜100px 寄った（髪の端が画面の端まで 5〜15px）→ 行きすぎを半分に
-    tx += dir * 340 * (1 - (sp.boing > 1 ? 1 + (sp.boing - 1) * 0.5 : sp.boing));
+    tx += dir * SLIDE3 * (1 - (sp.boing > 1 ? 1 + (sp.boing - 1) * 0.5 : sp.boing));
   } else if (entrance === "pop") {
     sc *= popIn(sp.smooth);
   }

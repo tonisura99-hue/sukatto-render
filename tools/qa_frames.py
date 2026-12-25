@@ -12,6 +12,10 @@
      弾みの山に加えて「出はじめ（頭から2コマ目）」も見る＝手が画面に入ってくる最初のコマは、山のコマに写らない
      （差し出す手の手首の切り口が、出はじめの2〜3コマだけ見えた＝通しの動画の帯でしか見つからなかった）。
      v2 の回の表は1バイトも変わらない（act は v3 の cuts.json にしか無い）。
+  🆕 場面を組む回（ショットに scene・改善② 2026-12-25）：状態の6割の所に加えて「動作の瞬間」（指を突きつけた・叩いた・
+     突きつけた・貼った・落とした・渡した・突き出したコマ）と、動画の1コマ目（f0）も見る。同じショットで顔だけが替わる状態は、
+     その型・人・表情の組をもう見ていれば省く。上限は SCENE_MAX（枚数の上限は 2026-12-05 に廃止）。
+     表の最後の列＝台本の "e"（その行で見えていないといけない物の1文）＝絵と1行ずつ突き合わせる（M4）。
   どの行も1コマ以上。上限（既定33＝1チャット40枚のうち7枚は拡大の切り出し用）を超える時は、
   前に選んだのと同じ構図（背景・人物と表情と手前・小物・寄り）の状態から落とす。
   ⚠️ 機械は「見る所」（新しい小物・新しい表情・直した所）を知らない＝表の「見る所」の列は手がかりだけ。
@@ -35,6 +39,7 @@ INSERT_PEAK = 11
 ACT_START = 2  # v3 の動作の寄り：手の出はじめ（頭の2コマは場面の変わり目の光で見えない＝3コマ目）
 STYLES = ("v2", "v3")  # v3 は v2 と同じ shots の形（tools/shots_v3.py が印を足すだけ）
 CRASH_MID = 6
+SCENE_MAX = 90  # 場面を組む回は全部の状態を見る
 RISE_MID = 6
 
 
@@ -57,6 +62,26 @@ def _marks(state: dict) -> tuple:
 
 
 EVENT_ANIMS = {"lunge", "shakebody", "zoom", "rise", "burstin", "recoil"}
+
+
+def scene_action(sc: dict, dur: int) -> tuple[int, str] | None:
+    """場面の「動作の瞬間」のコマ（ショットの頭から）。src/layoutV4.ts の scenePose の時刻と同じ数（変えたら両方）"""
+    k, t = sc["kind"], sc.get("t")
+    if k == "kata" and sc.get("yubi"):
+        return (t if t is not None else 3) + 9, "指を突きつけた瞬間"
+    if k == "dai" and sc.get("tataku"):
+        return (t if t is not None else 6) + 5, "台を叩いた瞬間"
+    if k == "miseru" and not sc.get("shizuka"):
+        return (t if t is not None else 1) + 7, "突きつけた瞬間"
+    if k == "miru" and sc.get("haru"):
+        return 6, "貼った瞬間"
+    if k == "suteru":
+        return (t if t is not None else round(dur * .62)) + 5, "落とした瞬間"
+    if k == "watasu":
+        return round(t if t is not None else dur * .22) + 5, "渡している途中"
+    if k == "motsu" and t is not None:
+        return t + 5, "突き出した瞬間"
+    return None
 
 
 def _deco(state: dict) -> tuple:
@@ -86,7 +111,8 @@ def states(cuts: dict) -> list[dict]:
                            "front_in": any(c.get("front") for c in g.get("chars", []))
                            and not (merged and any(fr for _, _, fr in merged[-1]["who"])),
                            "first": k == 0, "crash": crash, "lines": s.get("lines") or [],
-                           "act": (s.get("act") or {}).get("kind") if cuts.get("style") == "v3" else None})
+                           "act": (s.get("act") or {}).get("kind") if cuts.get("style") == "v3" else None,
+                           "scene": s.get("scene"), "dur": s["dur"]})
         out += merged
     return out
 
@@ -115,10 +141,26 @@ def pick(cuts: dict, max_n: int = 33) -> list[dict]:
             frames += [(min(RISE_MID, n - 1), "せり上がりの途中（頭+6）"), (int(round(n * 0.7)), "せり上がりのあと（7割）")]
         else:
             frames.append((int(round(n * 0.6)), "状態の6割"))
+        if st["scene"]:
+            hit = scene_action(st["scene"], st["dur"])
+            if hit and st["f0"] <= (f := cuts["shots"][st["shot_i"]]["from"] + hit[0]) < st["f1"]:
+                frames = [x for x in frames if abs(st["f0"] + x[0] - f) > 6] + [(f - st["f0"], hit[1])]
+        if st["shot_i"] == 0 and st["seg_i"] == 0 and any(s.get("scene") for s in cuts["shots"]):
+            frames.append((0, "動画の1コマ目"))
         for off, why in frames:
             f = st["f0"] + max(0, min(off, n - 1))
             cand.append({"frame": f, "line": line_of(f), "why": why, "state": st})
     cand.sort(key=lambda c: c["frame"])
+    # 場面のショット：同じショットの中で顔だけが替わる状態は、その（型・人・表情）をもう見ていれば6割のコマを省く。ショットごとに1コマは残す
+    seen_pose: set = set()
+    for c in list(cand):
+        st = c["state"]
+        if not st["scene"] or c["why"] != "状態の6割":     # 動作の瞬間は、落ち着いた絵の代わりにはならない
+            continue
+        pose = {(st["scene"]["kind"], lab, ex) for lab, ex, _ in st["who"]}
+        if pose <= seen_pose and sum(1 for x in cand if x["state"]["shot_i"] == st["shot_i"]) > 1:
+            cand.remove(c)
+        seen_pose |= pose
     # 上限を超えたら、新しい物が何も無い状態（背景・人物の表情・小物・印がどれも前に出ていて、手前の人の入場も
     # 動き〈飛び込み・震え など〉も行の飾り〈手書きの字・「!?」・キメ・光〉も無い）の「6割」のコマから、後ろの方を先に落とす。
     # 寄り（insert）の絵は小物が主役＝人物を「見た」に数えない。行ごとに1コマは残す
@@ -166,15 +208,28 @@ def describe(c: dict, cuts: dict) -> str:
     bg = "／".join(sorted(b.split("/")[-1].replace(".png", "") for b in st["bgs"]))
     extra = [k for k in ("lettering", "bigmark", "punch", "flash") if cut.get(k)]
     deco = ("小物 " + "・".join(st["deco"])) if st["deco"] else ""
+    sc = st.get("scene")
+    if sc:
+        side = " ".join(x for x in (f"後ろ姿 {sc['b']}" if sc.get("b") else "", f"物 {Path(sc['prop']['img']).stem}" if sc.get("prop") else "",
+                                    f"台の上 {Path(sc['daiProp']['img']).stem}" if sc.get("daiProp") else "") if x)
+        return " ".join(x for x in (f"場面 {sc['kind']}", bg, who, side, " ".join(extra)) if x)
     return " ".join(x for x in (st["kind"] if st["kind"] != "-" else "", bg, who, deco, " ".join(extra)) if x)
+
+
+def must_see(slug: str) -> dict[int, str]:
+    """台本の "e"（行 → その行で見えていないといけない物の1文）。書いていない回は空"""
+    p = ROOT / "episodes" / slug / "script.json"
+    if not p.exists():
+        return {}
+    return {i: ln["e"] for i, ln in enumerate(json.loads(p.read_text(encoding="utf-8"))["lines"], 1) if ln.get("e")}
 
 
 def write_table(slug: str, cand: list[dict], cuts: dict, out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"# {slug} の検品のコマの表（tools/qa_frames.py・{len(cand)}コマ・30fps・コマは0から）",
-             "# コマ\t秒\t行\t選んだ理由\t絵（ショットの状態）"]
+             "# コマ\t秒\t行\t選んだ理由\t絵（ショットの状態）" + ("\t見えていないといけない物" if (es := must_see(slug)) else "")]
     for k, c in enumerate(cand, 1):
-        lines.append(f"{c['frame']}\t{c['frame'] / FPS:.2f}\tL{c['line']:02d}\t{c['why']}\t{describe(c, cuts)}")
+        lines.append(f"{c['frame']}\t{c['frame'] / FPS:.2f}\tL{c['line']:02d}\t{c['why']}\t{describe(c, cuts)}" + (f"\t{es.get(c['line'], '')}" if es else ""))
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -229,6 +284,14 @@ def selftest() -> int:
           [(2, "動作の寄りの出はじめ（頭+2・dasu）"), (11, "寄りの弾みの山（頭+11）")])
     check("v3 でもほかのコマは同じ", got3[1:], got)
     check("v3 で上限に当たっても出はじめは落とさない", (2 in [c["frame"] for c in pick(cuts, 5)], len(pick(cuts, 5)) <= 5), (True, True))
+    # 場面を組む回：動作の瞬間（指＝頭+12）と、6割の所と、動画の1コマ目
+    cuts["shots"][1] = {"from": 30, "dur": 30, "lines": [2], "cut": True, "cams": [{"f": 0, "kind": "push"}],
+                        "scene": {"kind": "kata", "yubi": True, "a": "o", "b": "w"}, "segs": [{"f": 0, "bg": "assets/bg/a.png", "chars": [ch("o", "angry")]}]}
+    sc = [(c["frame"], c["why"]) for c in pick(cuts, SCENE_MAX)]
+    check("場面＝1コマ目・動作の瞬間・6割", [x for x in sc if x[0] == 0 or 30 <= x[0] < 60],
+          [(0, "動画の1コマ目"), (42, "指を突きつけた瞬間")])
+    cuts["shots"][1]["scene"] = {"kind": "suteru", "a": "o", "prop": {"img": "assets/prop/p.png"}, "t": 4}
+    check("動作が6割の所から離れていれば両方見る", [c["frame"] for c in pick(cuts, SCENE_MAX) if 30 <= c["frame"] < 60], [39, 48])
     print("✓ selftest 通過" if ok else "✗ selftest 失敗")
     return 0 if ok else 1
 
@@ -244,9 +307,9 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     slug = argv[0]
-    max_n = int(argv[argv.index("--max") + 1]) if "--max" in argv else 33
     out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else ROOT / "out" / "qa" / slug / "frames.tsv"
     cuts = json.loads((ROOT / "episodes" / slug / "cuts.json").read_text(encoding="utf-8"))
+    max_n = int(argv[argv.index("--max") + 1]) if "--max" in argv else SCENE_MAX if any(s.get("scene") for s in cuts.get("shots") or []) else 33
     if cuts.get("style") not in STYLES or not cuts.get("shots"):
         raise SystemExit("🔴 v2・v3 の回（shots のある cuts.json）だけ")
     cand = pick(cuts, max_n)

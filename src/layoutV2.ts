@@ -132,6 +132,7 @@ export const MARK_SAFE = { x0: 24, x1: 1000, y0: 700, y1: 1640 };
 export const MARK_PAD = 24;
 export const MARK_MAX = 230;
 export const MARK_MAX_BIG = 190;
+export const MARK_TURN_X = 900;
 // 頭が画面いっぱいの時（crash・大写し＝big）は、頭の右上が「!?」の吹き出し（A-21・x590〜1050・y690〜1110）と重なる
 //   → 印を頭の左上へ回し（角度を左右に折り返す）、頭の縁の内側（髪・こめかみ）へ寄せる（距離×0.62）
 //   2026-11-16 直しと本番 ep077・078（ep078 台帳 No.1）：折り返すのは頭の右半分（−90° より右）の印だけ＝foldAngle と同じ。
@@ -144,7 +145,8 @@ export const BIG_PULL = 0.62;
 //   入場の6コマで頭の上（−90°）を通って回る＝一度に跳ばない。半径は変えない（big の BIG_PULL は掛けない）。
 //   頭の左半分にもともとある印（steam・sigh）は動かさない。big（crash・大写し）の時は big の折り返しだけ（二重に折り返さない）
 // 画面 = s × 世界 + (dx, dy)。ox・oy＝人物の箱の左上（世界の座標）。印の座標は人物の箱の中（左上が0）
-export type MarkView = { s: number; dx: number; dy: number; ox: number; oy: number; big?: boolean; fold?: number };
+// low＝字幕に押されて下がる印の大きさの上限（画面の px。場面を組む v4 だけが渡す＝まゆに重ねない）
+export type MarkView = { s: number; dx: number; dy: number; ox: number; oy: number; big?: boolean; fold?: number; low?: number };
 export const foldAngle = (ang: number, fold: number): number => {
   const t = Math.max(0, Math.min(1, fold));
   return ang > -90 ? ang + (-180 - 2 * ang) * t : ang;
@@ -173,8 +175,12 @@ export const markBoxes = (
       let cx = hx + Math.cos(a) * rad * headPx;
       let cy = hy + Math.sin(a) * rad * headPx;
       let size = size0;
+      // 場面（v4）：右寄りの人の、目の高さの印（汗）は、右のボタンの列に押されて目に重なる → 頭の左へ回す
+      //   （カメラを通す前の座標で決める＝寄りの途中で左右に跳ばない）
+      if (v?.low && ang > -20 && v.ox + cx > MARK_TURN_X) cx = 2 * hx - cx;
       if (v && v.s > 0) {
-        const S = Math.min(size0 * v.s, v.big ? MARK_MAX_BIG : MARK_MAX);
+        let S = Math.min(size0 * v.s, v.big ? MARK_MAX_BIG : MARK_MAX);
+        if (v.low && v.s * (v.oy + cy) + v.dy < MARK_SAFE.y0 + MARK_PAD + S * 0.55) S = Math.min(S, v.low);
         const half = S * 0.55;
         const X = Math.min(MARK_SAFE.x1 - MARK_PAD - half, Math.max(MARK_SAFE.x0 + half, v.s * (v.ox + cx) + v.dx));
         const Y = Math.min(MARK_SAFE.y1 - half, Math.max(MARK_SAFE.y0 + MARK_PAD + half, v.s * (v.oy + cy) + v.dy));

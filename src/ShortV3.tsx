@@ -72,13 +72,16 @@ import {
   charMotion3, insertBox3, TALK_HZ3 as TALK_HZ, TALK_AMP3 as TALK_AMP, TREMBLE3, MOUTH_PAD3, MOUTH_SOLID3, INSERT_H3, INSERT_CY3,
 } from "./layoutV3";
 import type { Layout3, MouthAlt, ActKind, MoodKind } from "./layoutV3";
+import { SceneDefs, SceneV4 } from "./SceneV4"; // 改善②：場面を組む（shot.scene がある時だけ）
+import { sceneFocus } from "./layoutV4";
+import type { SceneIn } from "./layoutV4";
 
 // v3 で行に足す印（tools/shots_v3.py が書く）。talker＝その行で話している人の配役名／lead＝語りの行で主に映っている人／
 // impact＝衝撃の重ねがけをする行（1本に3〜4回）
 export type CutV3 = Cut & { talker?: string; lead?: string; impact?: boolean };
 // 段②（P8〜P10）でショットと人物に足す印（tools/shots_v3.py が書く）
 //   shot.act＝動作の寄り（小物の寄りに手が入る）／shot.mood＝状態の背景／char.mouth＝口の開け閉めに重ねる別の表情の口
-export type ShotV3 = ShotV2 & { act?: { kind: ActKind; hand: string }; mood?: MoodKind };
+export type ShotV3 = ShotV2 & { act?: { kind: ActKind; hand: string }; mood?: MoodKind; scene?: SceneIn };
 type CharV3 = ShotChar & { mouth?: MouthAlt };
 
 const BAN_H3 = 400;
@@ -165,8 +168,8 @@ const MoodTintDefs: React.FC<{ id: string; kind: MoodKind; L: Layout3 }> = ({ id
     </svg>
   );
 };
-const CharImg3: React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: () => void; mood?: MoodKind; mouthOn?: boolean }> = ({
-  slot, L, src, onError, mood, mouthOn,
+const CharImg3: React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: () => void; mood?: MoodKind; mouthOn?: boolean; plain?: boolean }> = ({
+  slot, L, src, onError, mood, mouthOn, plain,
 }) => {
   const img: React.CSSProperties = {
     position: "absolute", left: 0, top: 0, width: L.w, height: L.h, objectFit: "contain",
@@ -180,7 +183,7 @@ const CharImg3: React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: ()
   return (
     <div style={{
       position: "absolute", left: 0, top: 0, width: L.w, height: on ? L.stripTop + L.stripH + L.ext : L.h,
-      filter: charFilterV2(slot),
+      filter: plain ? undefined : charFilterV2(slot), // plain＝場面を組むショット（白フチも影も付けない。影は組の側で1回）
     }}>
       {mood ? <MoodTintDefs id={`v3mt${uid}`} kind={mood} L={L} /> : null}
       <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: L.h, filter: mood ? `url(#v3mt${uid})` : undefined }}>
@@ -323,7 +326,9 @@ const BurstBWV3: React.FC = () => {
 };
 // 集中線（abstract:focus）：白地に、外から中心へ向かう黒いくさび。2コマごとに描き直す（漫画の集中線）
 //   段②：動作の寄り（act）の後ろにも使う＝中心・地の色・線の色・内側の半径を替えられる（書かなければ今までの絵）
-const FocusV3: React.FC<{ c?: Pt; bg?: string; line?: string; rIn?: number }> = ({ c = FACE_C, bg, line = "#151515", rIn = 400 }) => {
+//   steady（場面 v4）：線の太さと長さは1本ごとに決めて、描き直しは少しだけ揺らす。人が小さく写る場面では線の地が広く見え、
+//   太さを毎回引き直すと、ますの明るさが1秒に4回ゆれた（r8 の L18・点滅の上限3）
+const FocusV3: React.FC<{ c?: Pt; bg?: string; line?: string; rIn?: number; steady?: boolean }> = ({ c = FACE_C, bg, line = "#151515", rIn = 400, steady }) => {
   const frame = useCurrentFrame();
   const k = Math.floor(frame / 2);
   const R = 1800;
@@ -331,8 +336,8 @@ const FocusV3: React.FC<{ c?: Pt; bg?: string; line?: string; rIn?: number }> = 
   let d = "";
   for (let i = 0; i < N; i++) {
     const a = (i / N) * TAU + (random(`f3a-${i}-${k}`) - 0.5) * 0.07;
-    const r0 = rIn + random(`f3r-${i}-${k}`) * 320;
-    const hw = 0.008 + random(`f3w-${i}-${k}`) * 0.024;
+    const r0 = rIn + (steady ? random(`f3r-${i}`) * 260 + random(`f3r-${i}-${k}`) * 60 : random(`f3r-${i}-${k}`) * 320);
+    const hw = steady ? (0.008 + random(`f3w-${i}`) * 0.024) * (0.88 + random(`f3w-${i}-${k}`) * 0.24) : 0.008 + random(`f3w-${i}-${k}`) * 0.024;
     d += `M${(c[0] + Math.cos(a) * r0).toFixed(0)},${(c[1] + Math.sin(a) * r0).toFixed(0)}`
       + `L${(c[0] + Math.cos(a - hw) * R).toFixed(0)},${(c[1] + Math.sin(a - hw) * R).toFixed(0)}`
       + `L${(c[0] + Math.cos(a + hw) * R).toFixed(0)},${(c[1] + Math.sin(a + hw) * R).toFixed(0)}Z`;
@@ -391,8 +396,21 @@ const LightningV3: React.FC = () => {
 // 写真の背景：行の間ずっと寄り続ける＋ゆっくり横に流れる＋斜めの光が流れる（v2 は横に ±12px だけ）
 //   段②（粗1 の直し）：横の流れを「行ったり来たり ±40px」から「片方へ流れ続ける（1コマ 約4px・ショットごとに向きを替える）」へ。
 //   r4 の採点で、写真の背景＋人物のカットだけ動きが 2.4〜3.5 で残った（寄りと ±40px では、縮めた物差しの上で 1px に届かない）
-const KenBurnsV3: React.FC<{ bg: string; seed?: number }> = ({ bg, seed = 0 }) => {
+const KenBurnsV3: React.FC<{ bg: string; seed?: number; scene?: "flow" | "wall" }> = ({ bg, seed = 0, scene }) => {
   const frame = useCurrentFrame();
+  // 改善②：場面を組むショット。flow＝奥の部屋だけを流す（主役と台は止まったまま＝カメラが回り込む動き。流れる向きは scene.dir と同じ）
+  //   wall＝壁の貼り紙を見る場面：貼り紙と壁がずれないように背景は止める（寄りだけで動かす）
+  if (scene) {
+    const k = scene === "wall" ? 1.16 : Math.min(1.42, 1.3 + frame * 0.0014);
+    const t = Math.abs(((frame * 2.9) % 460) - 230) - 115;
+    return (
+      <AbsoluteFill style={{ background: "#f6f1e7", overflow: "hidden" }}>
+        <Img src={staticFile(bg)} style={{
+          width: "100%", height: "100%", objectFit: "cover", transform: `scale(${k}) translate(${scene === "wall" ? 0 : (seed % 2 === 0 ? -1 : 1) * t}px,0px)`,
+        }} />
+      </AbsoluteFill>
+    );
+  }
   const sc = Math.min(1.44, 1.34 + frame * 0.0014);
   const dir = seed % 2 === 0 ? 1 : -1;
   // sc 1.34 の余白は左右 183px＝128×1.34 まで。端まで行ったら折り返す（長いショットで止まらない）
@@ -554,14 +572,14 @@ const ActBgV3: React.FC<{ kind: ActKind }> = ({ kind }) => (
   </AbsoluteFill>
 );
 
-const BackgroundV3: React.FC<{ bg: string; seed?: number }> = ({ bg, seed }) => {
+const BackgroundV3: React.FC<{ bg: string; seed?: number; scene?: "flow" | "wall" }> = ({ bg, seed, scene }) => {
   const frame = useCurrentFrame();
   let inner: React.ReactNode;
   if (bg.startsWith("plain:")) inner = <AbsoluteFill style={{ background: bg.slice(6) }} />;
-  else if (bg === "abstract:focus") inner = <FocusV3 />;
+  else if (bg === "abstract:focus") inner = <FocusV3 steady={!!scene} />;
   else if (bg === "abstract:burst_bw") inner = <BurstBWV3 />;
   else if (bg === "abstract:lightning") inner = <LightningV3 />;
-  else if (bg.startsWith("assets/")) inner = <KenBurnsV3 bg={bg} seed={seed} />;
+  else if (bg.startsWith("assets/")) inner = <KenBurnsV3 bg={bg} seed={seed} scene={scene} />;
   else {
     // ほかの柄（共用の Background）はそのまま描き、ゆっくり脈打たせる
     inner = (
@@ -669,7 +687,10 @@ const ActInsertV3: React.FC<{ decos: ShotDeco[]; dur: number; act: { kind: ActKi
 const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = ({ shot, cuts, starts }) => {
   const frame = useCurrentFrame(); // ショットの頭が0
   const seg = segAt(shot, frame);
-  const cam = camAt3(shot, frame);
+  // 改善②：場面を組むショット。カメラの寄りの中心は、場面の型が決める
+  const scene = shot.scene;
+  const sceneTo = scene ? sceneFocus(scene, shot.dur) : undefined;
+  const cam = camAt3(sceneTo ? { ...shot, cams: (shot.cams ?? []).map((c) => ({ ...c, to: sceneTo })) } : shot, frame);
   const chars = seg.chars ?? [];
   const sk = seg.shot;
   const mix = frontMixAt3(seg, frame);
@@ -692,6 +713,7 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
   const worldFilter = [
     whipBlur > 0.2 ? `blur(${whipBlur}px)` : "",
     daze ? "blur(7px) brightness(1.06)" : "",
+    seg.tint === "kaisou" ? "sepia(0.5) saturate(0.85) brightness(1.06)" : "", // 改善②：回想
     seg.bw === "all" ? "grayscale(1)" : "",
   ].join(" ").trim();
   // 写真の背景のぼかしは v2 の 7px から 3px へ（動きが見えるように）。小物の寄りの後ろは少し暗く
@@ -715,7 +737,7 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
       <AbsoluteFill style={{ transform: whipX ? `translateX(${whipX}px)` : undefined, filter: worldFilter || undefined }}>
         <AbsoluteFill style={{ transformOrigin: "0 0", transform: `matrix(${cam.s},0,0,${cam.s},${cam.dx},${cam.dy})` }}>
           <AbsoluteFill style={{ filter: bgFilter || undefined }}>
-            {act ? <ActBgV3 kind={act.kind} /> : mood ? <MoodBgV3 kind={mood} /> : <BackgroundV3 bg={bg} seed={shot.from} />}
+            {act ? <ActBgV3 kind={act.kind} /> : mood ? <MoodBgV3 kind={mood} /> : <BackgroundV3 bg={bg} seed={shot.from} scene={scene ? (scene.kind === "miru" ? "wall" : "flow") : undefined} />}
           </AbsoluteFill>
           {dof ? <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 56%, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%)" }} /> : null}
           {sk === "closeup" && chars[0]
@@ -728,17 +750,18 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
             ? (act ? <ActInsertV3 decos={seg.deco} dur={shot.dur} act={act} /> : <InsertV3 decos={seg.deco} dur={shot.dur} />)
             : null}
           {seg.phone ? <PhoneChat phone={seg.phone} /> : null}
-          {!hidden && stage.length > 0 ? (
+          {scene ? <SceneV4 scene={scene} seg={seg} dur={shot.dur} talkOf={talkOf} view={camView} CharImg={CharImg3} /> : null}
+          {!scene && !hidden && stage.length > 0 ? (
             <AbsoluteFill style={{ transform: otsShift ? `translateX(${otsShift}px)` : undefined }}>
               {stage.filter((s) => !s.front).map((s) =>
                 withClock(s.slot, `c-${s.slot.label}-${s.slot.t0 ?? 0}`,
                   <ShortCharV3 slot={s.slot} L={s.L} index={s.index} view={backView} talk={talkOf(s.slot.label)} mood={mood} />))}
             </AbsoluteFill>
           ) : null}
-          {!hidden ? stage.filter((s) => s.front).map((s) =>
+          {!scene && !hidden ? stage.filter((s) => s.front).map((s) =>
             withClock(s.slot, `f-${s.slot.label}-${s.slot.t0 ?? 0}`,
               <ShortCharV3 slot={s.slot} L={s.L} index={s.index} view={camView} talk={talkOf(s.slot.label)} mood={mood} />)) : null}
-          {sk !== "insert" ? (seg.deco ?? []).map((d, i) => <DecoItemV2 key={`d${i}-${d.img}`} deco={d} index={i} />) : null}
+          {!scene && sk !== "insert" ? (seg.deco ?? []).map((d, i) => <DecoItemV2 key={`d${i}-${d.img}`} deco={d} index={i} />) : null}
           {sk === "ots" && pulled ? <ShortOccluder slot={pulled} /> : null}
           {sk === "anchor" && pulled ? <ShortAnchor slot={pulled} /> : null}
           {seg.tint && seg.tint !== "daze" ? <AbsoluteFill style={TINT_STYLE[seg.tint]} /> : null}
@@ -899,6 +922,7 @@ export const SukattoShortV3: React.FC<{ cuts: CutV3[]; banner?: ShortBannerInfo;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       <OutlineDefs />
+      <SceneDefs />
       <svg width={0} height={0} style={{ position: "absolute" }} aria-hidden>
         <defs>
           <filter id="v3-hblur" x="-0.02" y="0" width="1.04" height="1" colorInterpolationFilters="sRGB">
@@ -927,6 +951,12 @@ export const SukattoShortV3: React.FC<{ cuts: CutV3[]; banner?: ShortBannerInfo;
             <LineViewV3 cut={c} />
           </Sequence>
         ))}
+        {/* 改善②：動作の瞬間の音（叩く・貼る・落とす・突きつける・渡す）。ショットの外に置く＝次の絵に替わっても、音の残りが切れない */}
+        {(list as ShotV3[]).map((s, i) => (s.scene?.snd ? (
+          <Sequence key={`a${i}`} from={s.from + s.scene.snd.f} layout="none">
+            <Audio src={staticFile(s.scene.snd.src)} volume={s.scene.snd.v} />
+          </Sequence>
+        ) : null))}
       </ShakeWrapV3>
       {banner ? <ShortBannerV2 {...banner} quipTimeline={quipTimeline.length ? quipTimeline : undefined} /> : null}
     </AbsoluteFill>

@@ -99,7 +99,7 @@ export type Cut = {
   /** v2：白黒 "bg"＝背景だけ／"all"＝絵全体（帯と字幕は色のまま）。B-19・2026-11-13 ④ */
   bw?: "bg" | "all";
   /** 画面ティント: night=夜の青被せ/evening=夕方/dream=回想ピンク/daze=放心の全画面ぼかし */
-  tint?: "night" | "evening" | "dream" | "daze";
+  tint?: "night" | "evening" | "dream" | "daze" | "kaisou";
   /** 手書きオノマトペ（「し〜ん」等を画面に直書き）。競合の分析2026-07-13 */
   otext?: { text: string; x?: number; y?: number; rot?: number };
   /** LINE風トーク画面の全画面再現。競合の分析2026-07-13 */
