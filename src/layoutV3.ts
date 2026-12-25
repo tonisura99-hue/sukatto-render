@@ -46,7 +46,7 @@ export const EXT_MAX3 = 640; // 押し出す長さの上限（px）。越える�
 
 export type Layout3 = Layout & { ext: number; stripTop: number; stripH: number };
 
-const box = (slot: CharSlot, headPx: number, cx: number, cy: number): Layout3 => {
+const box = (slot: CharSlot, headPx: number, cx: number, cy: number, extMax = EXT_MAX3): Layout3 => {
   const head = slot.head ?? DEFAULT_HEAD;
   const h = headPx / (head.w * head.ar);
   const w = h * head.ar;
@@ -57,9 +57,9 @@ const box = (slot: CharSlot, headPx: number, cx: number, cy: number): Layout3 =>
   const need = H + BOTTOM_PAD3; // 体をここまで届かせる
   let stripTop = STRETCH_A * h; // 絵の箱の中の y
   let ext = Math.max(0, need - (top + stripTop + stripH)); // 帯の下に足す長さ
-  if (ext > EXT_MAX3) {
-    top += ext - EXT_MAX3; // 伸ばしきれない分は頭を下げる
-    ext = EXT_MAX3;
+  if (ext > extMax) {
+    top += ext - extMax; // 伸ばしきれない分は頭を下げる
+    ext = extMax;
   }
   return { left: cx - hx, top, w, h, hx, hy, headPx, ext, stripTop, stripH };
 };

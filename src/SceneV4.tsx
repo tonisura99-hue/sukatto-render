@@ -9,7 +9,7 @@ import { MarksV2, markView, useCharSrc } from "./ShortV2";
 import type { CamView } from "./ShortV2";
 import { SLIDE3, box3, charMotion3, mouthOpen3 } from "./layoutV3";
 import type { Layout3 } from "./layoutV3";
-import { BACK_CALM, PHOTO_PAD, SCENE_CALM, SCENE_MARK, cutX, sceneShake, scenePose } from "./layoutV4";
+import { BACK_CALM, EXT_MAX4, PHOTO_PAD, SCENE_CALM, SCENE_MARK, cutX, sceneShake, scenePose } from "./layoutV4";
 import type { ArmPose, Hand, HeadSpec, PersonMeta, PropPose, SceneIn, ScenePose } from "./layoutV4";
 
 type CharImg = React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: () => void; mouthOn?: boolean; plain?: boolean }>;
@@ -159,7 +159,7 @@ const shiftArm = (q: ArmPose, dx: number): ArmPose => (dx ? { ...q, e: [q.e[0] +
 const rigMove = (
   slot: ShotChar, head: HeadSpec, index: number, talk: number, flip: boolean, frame: number, fps: number, calm: number, recoil: number, isBack?: boolean, noOver?: boolean,
 ) => {
-  const L = box3({ ...slot, flip }, head.w, head.x, head.y);
+  const L = box3({ ...slot, flip }, head.w, head.x, head.y, EXT_MAX4);
   const boing = spring({ frame, fps, config: BOING });
   const sp = {
     boing: noOver ? Math.min(1, boing) : boing,

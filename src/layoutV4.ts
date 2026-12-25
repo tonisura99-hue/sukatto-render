@@ -8,6 +8,9 @@ import type { Pt } from "./layoutV2";
 
 export type SceneKind = "motsu" | "kata" | "miseru" | "miru" | "dai" | "suteru" | "watasu" | "narabu";
 export const SCENE_KINDS: SceneKind[] = ["motsu", "kata", "miseru", "miru", "dai", "suteru", "watasu", "narabu"];
+// 体を下へのばす長さの上限。v3 の 640 だと、小さめに描く人（watasu の 424px）の頭と体だけが計画より最大 65px 下がり、
+// 肩・腕・切る線は計画の高さに残った（手の下に前腕の残りが見えた＝ep100 L20）→ 場面では、決めた位置に描く
+export const EXT_MAX4 = 1200;
 export type PersonMeta = {
   skin: string; sleeve: string; cuff: string; bare: boolean;
   shY: number; shL: number; shR: number; cutL: number; cutR: number; grip: string; back: string;
@@ -303,8 +306,11 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       // 手首は手の絵の中へ（外だと、肌の角がとげに見える）。腕は体の後ろから出す＝No.10
       // 手が肩の真下に来たら、ひじの下がりを浅く（深いままだと、腕が手の下を回って、そでの底が手の下からのぞく）
       const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, wx: number) => {
-        const far = clamp01(Math.abs(wx - shoulder(pm(s[who]), hd, side, who === "c")[0]) / 190);
-        out.arms.push(armTo(who, pm(s[who]), hd, side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 10, 90 * far, "behind", [wx, y + 10]));
+        const reach = (wx - shoulder(pm(s[who]), hd, side, who === "c")[0]) * side; // 正＝相手の方へ伸ばす・負＝自分の体をまたぐ
+        const far = clamp01(Math.abs(reach) / 190);
+        // 体の後ろを通って反対がわで物を持つ腕も浅く（深いと、体の横へ出た所で、そでの底が手の下からのぞく＝ep100 L20・門番 P11）
+        const cross = clamp01((-reach - 60) / 120);
+        out.arms.push(armTo(who, pm(s[who]), hd, side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 10, 90 * far * (1 - 0.7 * cross), "behind", [wx, y + 10]));
       };
       give("a", out.a, 1, lx, lx - hs * 0.1);
       give("c", out.c, -1, rx, rx + hs * 0.1);
