@@ -19,7 +19,10 @@ export type PersonMeta = {
 };
 // ue＝服のように上の方をつかむ・tate＝台の上で立てておく（書かなければ寝かせる）・photo＝白いふちの写真にする
 // gl・gr＝服（ue）をつかむ高さで、布が始まる所と終わる所（絵の左からの割合）。tools/scene_v4.py が絵から測る
-export type SceneProp = { img: string; ar: number; k?: number; ue?: boolean; rot?: number; tate?: boolean; photo?: boolean; gl?: number; gr?: number };
+// hl・hr＝札や物を両手で持つ時に、左の手・右の手が掛かる所（絵の左上からの割合）。下の角に絵が無い物（斜めの本・花びん）だけに tools/scene_v4.py が書く。無ければ下の角
+export type SceneProp = {
+  img: string; ar: number; k?: number; ue?: boolean; rot?: number; tate?: boolean; photo?: boolean; gl?: number; gr?: number; hl?: Pt; hr?: Pt;
+};
 export type SceneIn = {
   kind: SceneKind;
   a?: string; // 顔が見える人（配役名）
@@ -142,7 +145,8 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const lift = 1 - outBack(ramp(fi, 0, 8));
       const push = s.t === undefined ? 0 : outBack(ramp(f, s.t, s.t + 5));
       const sc = 1 + 0.16 * push;
-      const y = (s.prop.ue ? 1328 : 1292) + b.h / 2 + lift * 420 + push * 18; // 服は、えり元が見えるだけあごから離す
+      // 服は、えり元が見えるだけあごから離す。札・紙は、突き出しても上の端を上げない（真ん中を軸に大きくしたら、どなる口の下3割を隠した＝ep101 L19）
+      const y = (s.prop.ue ? 1328 + b.h / 2 : 1292 + (b.h * sc) / 2) + lift * 420 + push * 18;
       const rot = Math.sin(f / 5) * 1.6;
       // 服（ue）は、つかむ高さの布のふちを体の真ん中にそろえる＝左右の手が同じ深さで掛かる（絵の余白が左右でちがう＝No.3）
       const gl = s.prop.ue ? s.prop.gl ?? 0.08 : 0, gr = s.prop.ue ? s.prop.gr ?? 0.92 : 1;
@@ -151,10 +155,16 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const hs = a.w * 0.3;
       // 服（ue）＝肩のあたりをつかむ。札・紙＝下の角を、指先だけ掛けて持つ（字を隠さない）
       // 肩より広い紙は、腕が紙に隠れて手だけが宙に浮く → 下の角を、下から立てた前腕で持つ
-      const wide = !s.prop.ue && half > a.w * 0.42;
-      const gy = y + (s.prop.ue ? -0.25 : wide ? 0.42 : 0.3) * b.h * sc;
+      // 突き出した時の幅で決める（途中で持ち方が変わらないように）
+      const big = s.t === undefined ? 1 : 1.16;
+      const wide = !s.prop.ue && (b.w / 2) * big > a.w * 0.42;
+      // つかむ高さ（絵の上から）。縦に長い物は、寄りきっても手が画面の下へ出ない所まで上げる。台がある時は、台のふちで手が切れない所まで上げる（指の先だけがのぞいた）
+      const row = Math.min(wide ? 0.92 : 0.8, ((s.dai ? MOTSU_DAI - hs * 0.4 - (s.t === undefined ? 0 : 18) : 1804) - 1292) / (b.h * big));
       for (const side of [-1, 1]) {
-        const gx = W / 2 + side * (half + hs * (wide ? 0.06 : 0.16)); // 指先が、ふちから手の大きさの2割だけ内へ
+        const gp: Pt = (side < 0 ? s.prop.hl : s.prop.hr) ?? [side < 0 ? 0 : 1, row]; // 掛ける所（絵の左上からの割合）
+        const edge = s.prop.ue ? side * half : (gp[0] - 0.5) * b.w * sc;
+        const gx = W / 2 + edge + side * hs * (wide ? 0.06 : 0.16); // 指先が、ふちから手の大きさの2割だけ内へ
+        const gy = y + (s.prop.ue ? -0.25 : gp[1] - 0.5) * b.h * sc;
         const hand: Hand = { kind: "grip", x: gx, y: gy, size: hs, rot: 0, flip: side > 0 };
         // 手首は手の絵の中へ（外だと、そで口の角や肌色の玉が手の外に出る＝No.12・No.19）
         if (s.prop.ue) out.arms.push(foldArm(pm(s.a), a, side, hand, [gx + side * hs * 0.1, gy + 14]));
@@ -342,8 +352,13 @@ const mirror = (p: ScenePose, sum = W): ScenePose => {
     bin: p.bin ? { ...p.bin, x: sum - p.bin.x } : undefined, hitAt: p.hitAt ? mx(p.hitAt) : undefined, focus: mx(p.focus), cuts: p.cuts?.map((c) => ({ ...c, side: -c.side })),
   };
 };
+// 物の絵は裏返さないので、つかむ所だけ先に左右を入れ替えておく
+const swapGrip = (p?: SceneProp): SceneProp | undefined => p && ({
+  ...p, gl: p.gr === undefined ? undefined : 1 - p.gr, gr: p.gl === undefined ? undefined : 1 - p.gl,
+  hl: p.hr && [1 - p.hr[0], p.hr[1]], hr: p.hl && [1 - p.hl[0], p.hl[1]],
+});
 export const scenePose = (s: SceneIn, f: number, dur: number): ScenePose => (
-  s.flip ? mirror(pose0({ ...s, dir: -(s.dir ?? 1) }, f, dur), s.kind === "watasu" ? WATASU_SUM : W) : pose0(s, f, dur));
+  s.flip ? mirror(pose0({ ...s, prop: swapGrip(s.prop), dir: -(s.dir ?? 1) }, f, dur), s.kind === "watasu" ? WATASU_SUM : W) : pose0(s, f, dur));
 // カメラの寄りの中心（0〜1）。動きが落ち着く6割の時刻の絵で決める＝描画と門番が同じ数を使う
 export const sceneFocus = (s: SceneIn, dur: number): [number, number] => {
   const p = scenePose(s, Math.round(dur * 0.6), dur).focus;
