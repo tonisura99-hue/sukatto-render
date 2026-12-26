@@ -16,12 +16,18 @@ export type PersonMeta = {
   shY: number; shL: number; shR: number; cutL: number; cutR: number; grip: string; back: string;
   hairL?: number; hairR?: number; // 肩のあたりに下りた髪の先の高さ（肩の点から・頭の幅の倍・無ければ -1）＝腕を切る線をここまで下げて、髪を途中で切らない
   backHead: { x: number; y: number; w: number; ar: number };
+  line?: string; // 描き足す腕のふちの線の色（白い服の人だけ＝元の絵も、白い服には灰色のふち線がある）。無ければ線なし。明るい壁に、白いそでが溶けた（ep101 台帳 No.3）
+  // 元の絵の、下げたままの腕の［外がわの端, 内がわの端］（頭の中心から・頭の幅を1として）＝手首の高さで終わらせて、手を付ける。両手がふさがった絵の人には無い
+  udeL?: number[]; udeR?: number[];
+  sode?: boolean; // 腕と胴の境が絵に無い人＝境の線を足す（無いと、下へのばした体が腕のない筒に見える）
+  armsNg?: string[]; // 腕の形が normal と違う表情（腕を組む・頭に手）＝手を付けない・線を足さない
 };
 // ue＝服のように上の方をつかむ・tate＝台の上で立てておく（書かなければ寝かせる）・photo＝白いふちの写真にする
 // gl・gr＝服（ue）をつかむ高さで、布が始まる所と終わる所（絵の左からの割合）。tools/scene_v4.py が絵から測る
 // hl・hr＝札や物を両手で持つ時に、左の手・右の手が掛かる所（絵の左上からの割合）。下の角に絵が無い物（斜めの本・花びん）だけに tools/scene_v4.py が書く。無ければ下の角
 export type SceneProp = {
   img: string; ar: number; k?: number; ue?: boolean; rot?: number; tate?: boolean; photo?: boolean; gl?: number; gr?: number; hl?: Pt; hr?: Pt;
+  card?: boolean; // 四角い紙・札（tools/scene_v4.py が絵から測る）
 };
 export type SceneIn = {
   kind: SceneKind;
@@ -45,8 +51,8 @@ export type SceneIn = {
 };
 export type HeadSpec = { x: number; y: number; w: number };
 export type Hand = { kind: "grip" | "yubi" | "none"; x: number; y: number; size: number; rot: number; flip: boolean };
-export type ArmPose = { who: "a" | "b" | "c"; side: number; s: Pt; e: Pt; h: Pt; w: number; hand: Hand; layer: "behind" | "front" | "over"; cut: number; fold?: boolean }; // cut＝元の腕を切る横の線（頭の中心から・頭の幅の倍）。fold＝ひじで折りたたんだ腕（e がひじの点そのもの）
-export type PropPose = { img: string; x: number; y: number; w: number; h: number; rot: number; sc: number; lay?: number; photo?: boolean };
+export type ArmPose = { who: "a" | "b" | "c"; side: number; s: Pt; e: Pt; h: Pt; w: number; hand: Hand; layer: "behind" | "front" | "over"; cut: number; fold?: boolean; rim?: boolean }; // cut＝元の腕を切る横の線（頭の中心から・頭の幅の倍）。fold＝ひじで折りたたんだ腕（e がひじの点そのもの）。rim＝自分の体の前に重ねる腕（同じ色の体に溶けないように、ふちの線を付ける）
+export type PropPose = { img: string; x: number; y: number; w: number; h: number; rot: number; sc: number; lay?: number; photo?: boolean; card?: boolean };
 export type ScenePose = {
   a?: HeadSpec; b?: HeadSpec; c?: HeadSpec;
   prop?: PropPose; daiProp?: PropPose; arms: ArmPose[]; cuts?: ArmCut[];
@@ -129,7 +135,7 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
   const pm = (k?: string) => (k && s.people[k]) || NONE;
   const out: ScenePose = { arms: [], aRecoil: 0, hit: -1, bTremble: 0, focus: [W / 2, 1180] };
   const place = (p: SceneProp, w: number, h: number, x: number, y: number, rot = 0, sc = 1): PropPose =>
-    ({ img: p.img, x, y, w, h, rot: rot + (p.rot ?? 0), sc, photo: p.photo });
+    ({ img: p.img, x, y, w, h, rot: rot + (p.rot ?? 0), sc, photo: p.photo, card: p.card });
   // 台の上に置く：寝かせた物は天面の真ん中・立てる物は天面の奥寄りに足を付ける
   const onDai = (p: SceneProp, w: number, h: number, x: number, dy: number, up = 0, rot = 0): PropPose =>
     p.tate ? place(p, w, h, x, dy + DAI_TOP * 0.45 - h / 2 - up, rot)
@@ -315,16 +321,21 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const rx = x + b.w / 2 - hs * 0.1 + (1 - easeOut(ramp(f, t0 - 6, t0))) * 70;
       // 手首は手の絵の中へ（外だと、肌の角がとげに見える）。腕は体の後ろから出す＝No.10
       // 手が肩の真下に来たら、ひじの下がりを浅く（深いままだと、腕が手の下を回って、そでの底が手の下からのぞく）
-      const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, wx: number) => {
+      const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, wx: number): boolean => {
         const reach = (wx - shoulder(pm(s[who]), hd, side, who === "c")[0]) * side; // 正＝相手の方へ伸ばす・負＝自分の体をまたぐ
+        // 手が自分の体の前まで戻っている間は、外がわの腕を曲げて体の前で持つ。内がわの肩から体の後ろを通すと、
+        // 腕が見えずに手だけが浮き、内がわの肩がこぶに見えた（ep101 No.13・ep102 L21）
+        if (reach < -60) {
+          out.arms.push({ ...armTo(who, pm(s[who]), hd, -side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 46, -10, "front", [wx, y + 10], 0.04), rim: true });
+          return true;
+        }
         const far = clamp01(Math.abs(reach) / 190);
-        // 体の後ろを通って反対がわで物を持つ腕も浅く（深いと、体の横へ出た所で、そでの底が手の下からのぞく＝ep100 L20・門番 P11）
-        const cross = clamp01((-reach - 60) / 120);
-        out.arms.push(armTo(who, pm(s[who]), hd, side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 10, 90 * far * (1 - 0.7 * cross), "behind", [wx, y + 10]));
+        out.arms.push(armTo(who, pm(s[who]), hd, side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 10, 90 * far, "behind", [wx, y + 10]));
+        return false;
       };
       give("a", out.a, 1, lx, lx - hs * 0.1);
-      give("c", out.c, -1, rx, rx + hs * 0.1);
-      if (p > 0.75) out.cuts = [{ who: "c", side: 1, cut: (y - 26 - out.c.y) / out.c.w }]; // 手の絵（高さ116px）の後ろで消えきる高さ
+      const cOuter = give("c", out.c, -1, rx, rx + hs * 0.1);
+      if (p > 0.75 && !cOuter) out.cuts = [{ who: "c", side: 1, cut: (y - 26 - out.c.y) / out.c.w }]; // 手の絵（高さ116px）の後ろで消えきる高さ
     }
     out.focus = [W / 2, 1140];
   } else {

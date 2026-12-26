@@ -120,6 +120,8 @@ export const MARK_ANCHOR: Record<string, [number, number, number]> = {
   sigh: [-150, 0.6, 0.3],
 };
 export const MARK_DEFAULT: [number, number, number] = [-60, 0.64, 0.3];
+// 頭の左上に置く向きで描かれた印（驚きのとげ＝とげが左上・平らな側が右下）。頭の右に出す時は左右を返す＝とげが頭の外を向く（ep101 台帳 No.12）
+const LEFT_ART = new Set(["shock"]);
 // 増える印の置き場（頭の右上の四半分・A-24）。一直線に並ばないよう角度と距離を互い違いに（④の still で直した）
 export const MULTI_SLOTS: [number, number][] = [
   [-30, 0.55], [-70, 0.62], [-5, 0.66], [-50, 0.78], [-88, 0.6], [-18, 0.86], [-60, 0.9], [-40, 0.7],
@@ -151,7 +153,7 @@ export const foldAngle = (ang: number, fold: number): number => {
   const t = Math.max(0, Math.min(1, fold));
   return ang > -90 ? ang + (-180 - 2 * ang) * t : ang;
 };
-export type MarkBox = { name: string; mi: number; k: number; cx: number; cy: number; size: number; t: number; flow: boolean };
+export type MarkBox = { name: string; mi: number; k: number; cx: number; cy: number; size: number; t: number; flow: boolean; mirror?: boolean };
 export const markBoxes = (
   marks: string[], mt0: number[] | undefined, hx: number, hy: number, headPx: number, frame: number, v?: MarkView,
 ): MarkBox[] => {
@@ -188,7 +190,7 @@ export const markBoxes = (
         cy = (Y - v.dy) / v.s - v.oy;
         size = S / v.s;
       }
-      out.push({ name: sp.name, mi, k, cx, cy, size, t: start + k * MARK_STEP, flow: sp.flow });
+      out.push({ name: sp.name, mi, k, cx, cy, size, t: start + k * MARK_STEP, flow: sp.flow, mirror: LEFT_ART.has(sp.name) && cx > hx });
     }
   });
   return out;

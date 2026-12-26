@@ -792,9 +792,10 @@ const BoomV3: React.FC = () => {
   const o = frame < IMPACT_BOOM ? 1 : 0.45;
   const k = 0.92 + frame * 0.16;
   return (
-    <AbsoluteFill style={{ top: BAN_H3, height: H - BAN_H3, overflow: "hidden", opacity: o, pointerEvents: "none" }}>
-      <svg width={W} height={H - BAN_H3} style={{ position: "absolute", left: 0, top: 0 }}>
-        <rect width={W} height={H - BAN_H3} fill="#ffe83a" />
+    <AbsoluteFill style={{ top: BAN_H3, height: H - BAN_H3, opacity: o, pointerEvents: "none" }}>
+      {/* 四方へ 40px 広く塗る＝揺れの間に、画面の端へ切れ目を出さない（帯はこの上に描かれる） */}
+      <svg width={W} height={H - BAN_H3} style={{ position: "absolute", left: 0, top: 0, overflow: "visible" }}>
+        <rect x={-40} y={-40} width={W + 80} height={H - BAN_H3 + 80} fill="#ffe83a" />
         <path d={spike(W / 2, 700, 820 * k, 1050 * k, 15, 0.56, frame * 0.2)} fill="#ff3a1c" />
         <path d={spike(W / 2, 700, 560 * k, 720 * k, 13, 0.6, 0.12 + frame * 0.2)} fill="#ffffff" />
       </svg>
@@ -809,7 +810,7 @@ const SpikeRingV3: React.FC = () => {
     { t0: IMPACT_BOOM + 4, len: 15, color: "#ff5a3c", w0: 26 },
   ];
   return (
-    <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+    <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none" }}>
       {rings.map((r, i) => {
         const t = (frame - r.t0) / r.len;
         if (t < 0 || t >= 1) return null;

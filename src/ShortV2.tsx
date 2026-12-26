@@ -375,7 +375,7 @@ export const MarksV2: React.FC<{ marks: string[]; mt0?: number[]; hx: number; hy
             position: "absolute", left: b.cx, top: b.cy, width: b.size, opacity: blink,
             transform: `translate(-50%,-50%) scale(${pop * pulse})`,
           }}>
-            <Img src={staticFile(`assets/mark/${file}.png`)} style={{ width: b.size }} />
+            <Img src={staticFile(`assets/mark/${file}.png`)} style={{ width: b.size, transform: b.mirror ? "scaleX(-1)" : undefined }} />
           </div>
         );
       })}
