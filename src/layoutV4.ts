@@ -24,7 +24,7 @@ export type PersonMeta = {
 };
 // ue＝服のように上の方をつかむ・tate＝台の上で立てておく（書かなければ寝かせる）・photo＝白いふちの写真にする
 // gl・gr＝服（ue）をつかむ高さで、布が始まる所と終わる所（絵の左からの割合）。tools/scene_v4.py が絵から測る
-// hl・hr＝札や物を両手で持つ時に、左の手・右の手が掛かる所（絵の左上からの割合）。下の角に絵が無い物（斜めの本・花びん）だけに tools/scene_v4.py が書く。無ければ下の角
+// hl・hr＝札や物を両手で持つ時・片手で見せる時に、左の手・右の手が掛かる所（絵の左上からの割合）。下の角に絵が無い物（斜めの本・花びん）だけに tools/scene_v4.py が書く。無ければ下の角
 export type SceneProp = {
   img: string; ar: number; k?: number; ue?: boolean; rot?: number; tate?: boolean; photo?: boolean; gl?: number; gr?: number; hl?: Pt; hr?: Pt;
   card?: boolean; // 四角い紙・札（tools/scene_v4.py が絵から測る）
@@ -225,10 +225,11 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const y = lerp(y1 + 430, y1, Math.min(1, p)); // 行きすぎは横だけ。上へも行きすぎると、札の下から相手のそで口（手なし）がのぞいた（ep102 L22 f1413〜1416）
       const rot = lerp(s.shizuka ? -8 : -22, s.prop.ue ? 0 : 3, p) + Math.sin(f / (s.shizuka ? 9 : 6)) * 1.2;
       out.prop = place(s.prop, b.w, b.h, x, y, rot);
-      // 左下の角を下から持つ（字を隠さない）。服や掛けた物（ue）は上のふちを持つ
+      // 左下の角を下から持つ（字を隠さない）。服や掛けた物（ue）は上のふちを持つ。角に絵が無くて手が離れて見える物だけ、絵のある所（hl）を持つ（ep103 の斜めの札束）
       const hs = 180;
-      const gx = x - (b.w + ph) / 2 + hs * (s.prop.ue ? 0.55 : 0.3);
-      const gy = s.prop.ue ? y - b.h / 2 + 30 : y + (b.h + ph) / 2 - 6;
+      const gp: Pt = (!s.prop.ue && s.prop.hl) || [0, 1]; // 掛ける所（絵の左上からの割合）
+      const gx = x + (gp[0] - 0.5) * (b.w + ph) + hs * (s.prop.ue ? 0.55 : 0.3);
+      const gy = s.prop.ue ? y - b.h / 2 + 30 : y + (gp[1] - 0.5) * (b.h + ph) - 6;
       const hand: Hand = { kind: "grip", x: gx, y: gy, size: hs, rot: s.prop.ue ? 0 : -38, flip: false };
       out.arms.push(armTo("b", pm(s.b), out.b, 1, hand, 10, -40, "behind", [gx - hs * 0.32, gy + 34]));
       if (f >= t0 + 5 && !s.shizuka) {
