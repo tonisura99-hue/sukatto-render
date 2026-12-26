@@ -319,17 +319,24 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const y = 1440 - Math.sin(Math.PI * p) * 40 + Math.sin(f / 6) * 5;
       out.prop = place(s.prop, b.w, b.h, x, y, lerp(-6, 5, p));
       const hs = 150;
-      const lx = x - b.w / 2 + hs * 0.1 - easeOut(ramp(f, t0 + 9, t0 + 17)) * 90;
-      const rx = x + b.w / 2 - hs * 0.1 + (1 - easeOut(ramp(f, t0 - 6, t0))) * 70;
+      // 手を掛ける所（tools/scene_v4.py の _give が絵から測る）。真ん中の高さだと、のれん・札の字を隠し、皿でなく上の菓子をつかんで見えた
+      const th = (out.prop.rot * Math.PI) / 180;
+      const at = (q: Pt): Pt => {
+        const u = (q[0] - 0.5) * b.w, v = (q[1] - 0.5) * b.h;
+        return [x + u * Math.cos(th) - v * Math.sin(th), y + u * Math.sin(th) + v * Math.cos(th)];
+      };
+      const gl = at(s.prop.hl ?? [0, 0.5]), gr = at(s.prop.hr ?? [1, 0.5]);
+      const lx = gl[0] + hs * 0.1 - easeOut(ramp(f, t0 + 9, t0 + 17)) * 90;
+      const rx = gr[0] - hs * 0.1 + (1 - easeOut(ramp(f, t0 - 6, t0))) * 70;
       // 手は、はじめから終わりまで、相手から遠い側（外がわ）の腕1本で出す。自分の体の前を通して、相手の方へ伸ばす。
       // 手が体の前にある間は外がわ・離れたら内がわ、と持ち替えていた時は、腕の付け根が1コマで反対の肩へ飛んだ（ep101 L24 f1372→1373 ほか3場面）。
       // 内がわの腕だけにすると、体の後ろを通って見えなくなり、手だけが浮く（ep101 No.13・ep102 L21）。使わない内がわの腕は、下げたまま
       // 手首は手の絵の中へ（外だと、肌の角がとげに見える）
-      const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, wx: number) => {
-        out.arms.push({ ...armTo(who, pm(s[who]), hd, -side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 46, -10, "front", [wx, y + 10], 0.04), rim: true });
+      const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, gy: number, wx: number) => {
+        out.arms.push({ ...armTo(who, pm(s[who]), hd, -side, { kind: "grip", x: gx, y: gy, size: hs, rot: 0, flip: side < 0 }, 46, -10, "front", [wx, gy], 0.04), rim: true });
       };
-      give("a", out.a, 1, lx, lx - hs * 0.1);
-      give("c", out.c, -1, rx, rx + hs * 0.1);
+      give("a", out.a, 1, lx, gl[1] + 4, lx - hs * 0.1);
+      give("c", out.c, -1, rx, gr[1] + 4, rx + hs * 0.1);
     }
     out.focus = [W / 2, 1140];
   } else {
