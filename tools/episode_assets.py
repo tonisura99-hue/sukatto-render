@@ -13,7 +13,7 @@
   4. "scene:<名前>" → assets/scene/<名前>.png（共用の SceneArtBG）
   5. 効果音 "se": "<名前>" → assets/se/<名前>.mp3（ShortV2・SukattoVideo とも）
   6. 印（assets/mark/）はフォルダごと（印の名前は v2 と共用で別の表から引く＝1.8MB なので全部）
-  7. BGM＝bgm.txt の曲（無ければ mux_final.py の既定 daily_acoustic53・"none"/"off" は無し）・op_bgm.txt の曲
+  7. BGM＝bgm.txt の曲（無ければ mux_final.py の既定 daily_acoustic53・"none"/"off" は無し）・op_bgm.txt の曲・bgm2.txt の曲（決め手の行で替わる）
   ⚠️ 新しい部品が staticFile で別の場所を読むようにしたら、ここに足す（足さないと Actions の検品の絵だけ欠ける＝
      Modal は同じ一覧で送るので両方で同じく欠け、`<Img>` が読めずに焼きが止まる＝黙っては通らない）
 
@@ -33,7 +33,8 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parent.parent
 
 EP_REQUIRED = ("cuts.json", "narration.mp3")
-EP_OPTIONAL = ("bgm.txt", "bgm_vol.txt", "bgm_start.txt", "op_bgm.txt")
+EP_OPTIONAL = ("bgm.txt", "bgm_vol.txt", "bgm_start.txt", "op_bgm.txt", "bgm2.txt", "bgm2_vol.txt", "bgm2_start.txt")
+EP_TUNES = ("bgm.txt", "op_bgm.txt", "bgm2.txt")  # 曲の名前が書いてある物（bgm2＝決め手の行で替わる曲）
 BGM_DEFAULT = "daily_acoustic53"  # tools/mux_final.py の既定と同じ
 ASSET_RE = re.compile(r"assets/[A-Za-z0-9_./\-]+")
 SCENE_RE = re.compile(r"^scene:([A-Za-z0-9_\-]+)$")
@@ -54,7 +55,7 @@ def _walk_strings(o, key=None):
 
 def wanted(slug: str, cuts: dict, ep_texts: dict[str, str]) -> tuple[set[str], set[str], set[str]]:
     """要る物を (ファイル, フォルダ, 回のフォルダの任意のファイル) で返す。パスは倉庫の頭からの / 区切り。
-    ep_texts＝回のフォルダの bgm.txt・op_bgm.txt の中身（無い物は入れない）。"""
+    ep_texts＝回のフォルダの EP_TUNES の中身（無い物は入れない）。"""
     ep = f"episodes/{slug}/"
     files = {ep + n for n in EP_REQUIRED}
     optional = {ep + n for n in EP_OPTIONAL}
@@ -74,9 +75,9 @@ def wanted(slug: str, cuts: dict, ep_texts: dict[str, str]) -> tuple[set[str], s
     bgm = ep_texts.get("bgm.txt", BGM_DEFAULT).strip() or BGM_DEFAULT
     if bgm.lower() not in ("none", "off"):
         files.add(f"public/assets/bgm/{bgm}.mp3")
-    op = ep_texts.get("op_bgm.txt", "").strip()
-    if op:
-        files.add(f"public/assets/bgm/{op}.mp3")
+    for n in EP_TUNES[1:]:
+        if (t := ep_texts.get(n, "").strip()):
+            files.add(f"public/assets/bgm/{t}.mp3")
     return files, dirs, optional
 
 
@@ -127,7 +128,7 @@ def for_ref(slug: str, ref: str = "HEAD", show=None, tree_fn=None) -> dict:
     if ep + "cuts.json" not in ep_tree:
         raise SystemExit(f"🔴 {ref} に {ep}cuts.json が無い（commit したか・回の名前を確かめる）")
     cuts = json.loads(show(ep + "cuts.json").decode("utf-8"))
-    ep_texts = {n: show(ep + n).decode("utf-8") for n in ("bgm.txt", "op_bgm.txt") if ep + n in ep_tree}
+    ep_texts = {n: show(ep + n).decode("utf-8") for n in EP_TUNES if ep + n in ep_tree}
     files, dirs, optional = wanted(slug, cuts, ep_texts)
     tree = dict(ep_tree)
     tree.update(tree_fn(["public/assets/"]))
@@ -166,6 +167,9 @@ def selftest() -> int:
     check("bgm.txt が無い＝既定の曲", {f for f in f2 if "bgm/" in f}, {"public/assets/bgm/daily_acoustic53.mp3"})
     f3, _, _ = wanted("x", {"cuts": []}, {"bgm.txt": "none"})
     check("bgm.txt が none＝BGM なし", {f for f in f3 if "bgm/" in f}, set())
+    f4, _, o4 = wanted("x", {"cuts": []}, {"bgm.txt": "a", "bgm2.txt": "b\n"})
+    check("決め手で替わる曲（bgm2.txt）も送る", ({f for f in f4 if "bgm/" in f}, "episodes/x/bgm2_start.txt" in o4),
+          ({"public/assets/bgm/a.mp3", "public/assets/bgm/b.mp3"}, True))
 
     tree = {"episodes/short-ep999/cuts.json": 10, "episodes/short-ep999/narration.mp3": 20,
             "episodes/short-ep999/bgm.txt": 1, "episodes/short-ep999/meta.json": 5,
