@@ -871,9 +871,11 @@ const FlashOverlayV3: React.FC = () => {
   const o = interpolate(frame, [0, 2, 9], [0.85, 0.6, 0], { extrapolateRight: "clamp" });
   return <AbsoluteFill style={{ background: "#fff", opacity: o, pointerEvents: "none" }} />;
 };
-const LineViewV3: React.FC<{ cut: CutV3 }> = ({ cut }) => (
+// first＝動画の1コマ目から始まる行。この行だけは、画面をおおう物（爆発の全画面・白い光）を出さない＝1コマ目は人と物を見せる絵
+//   （ep103：1行目が敵の第一声で、f0・f1 が爆発の模様と字幕だけになった）。とげの輪・揺れ・「!!」は残す
+const LineViewV3: React.FC<{ cut: CutV3; first: boolean }> = ({ cut, first }) => (
   <AbsoluteFill>
-    {cut.impact ? <BoomV3 /> : cut.flash ? <FlashOverlayV3 /> : null}
+    {first ? null : cut.impact ? <BoomV3 /> : cut.flash ? <FlashOverlayV3 /> : null}
     {cut.impact ? <SpikeRingV3 /> : null}
     {cut.se ? <Audio src={staticFile(`assets/se/${cut.se}.mp3`)} volume={0.5} /> : null}
     {(cut.fx === "speedlines" || cut.anim === "burstin" || cut.anim === "lunge" || cut.anim === "recoil") ? <SpeedLines /> : null}
@@ -902,12 +904,12 @@ const ShakeWrapV3: React.FC<{ cuts: CutV3[]; starts: number[]; children: React.R
   const sy = amp ? Math.cos(lf * 3.2) * interpolate(lf, [0, n], [amp * 0.7, 0], { extrapolateRight: "clamp" }) : 0;
   return <AbsoluteFill style={{ transform: sx || sy ? `translate(${sx}px,${sy}px)` : undefined }}>{children}</AbsoluteFill>;
 };
-// ② 絵のぶれ：爆発のあと、絵の世界だけを 1.16倍から戻しながらぼかす（字幕と帯はぶらさない）
+// ② 絵のぶれ：爆発のあと、絵の世界だけを 1.16倍から戻しながらぼかす（字幕と帯はぶらさない）。1行目は爆発が無いので、ぶれも無い
 const ImpactWorldV3: React.FC<{ cuts: CutV3[]; starts: number[]; children: React.ReactNode }> = ({ cuts, starts, children }) => {
   const frame = useCurrentFrame();
   const i = lineAt(starts, frame);
   const lf = frame - (starts[i] ?? 0);
-  const on = !!cuts[i]?.impact && lf < 9;
+  const on = i > 0 && !!cuts[i]?.impact && lf < 9;
   const e = on ? 1 - easeOut(lf / 9) : 0;
   return (
     <AbsoluteFill style={on ? {
@@ -962,7 +964,7 @@ export const SukattoShortV3: React.FC<{ cuts: CutV3[]; banner?: ShortBannerInfo;
         </ImpactWorldV3>
         {cuts.map((c, i) => (
           <Sequence key={`l${i}`} from={starts[i]} durationInFrames={durs[i]}>
-            <LineViewV3 cut={c} />
+            <LineViewV3 cut={c} first={i === 0} />
           </Sequence>
         ))}
         {/* 改善②：動作の瞬間の音（叩く・貼る・落とす・突きつける・渡す）。ショットの外に置く＝次の絵に替わっても、音の残りが切れない */}
