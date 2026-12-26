@@ -82,7 +82,17 @@ export type CutV3 = Cut & { talker?: string; lead?: string; impact?: boolean };
 // 段②（P8〜P10）でショットと人物に足す印（tools/shots_v3.py が書く）
 //   shot.act＝動作の寄り（小物の寄りに手が入る）／shot.mood＝状態の背景／char.mouth＝口の開け閉めに重ねる別の表情の口
 export type ShotV3 = ShotV2 & { act?: { kind: ActKind; hand: string }; mood?: MoodKind; scene?: SceneIn };
-type CharV3 = ShotChar & { mouth?: MouthAlt };
+// sode＝腕と胴の境の線を足す人（元の絵に線が無い人の、顔の寄り。y＝肩の高さ・l／r＝左右の境（頭の中心から・頭の幅の倍）・c＝線の色。tools/scene_v4.py が書く）
+type CharV3 = ShotChar & { mouth?: MouthAlt; sode?: { y: number; l: number; r: number; c: string } };
+// 場面（SceneV4.tsx の SodeLines）と同じ線。寄りでは手首が画面の下に出る＝体の下の端まで引く
+const SodeKao: React.FC<{ s: { y: number; l: number; r: number; c: string }; L: Layout3; flip?: boolean }> = ({ s, L, flip }) => (
+  <svg width={L.w} height={L.h} style={{ position: "absolute", left: 0, top: 0, overflow: "visible", filter: "url(#v4-paper)" }}>
+    {[s.l, s.r].map((v) => {
+      const x = L.hx + (flip ? -v : v) * L.headPx, d = Math.sign(flip ? -v : v) * L.headPx * 0.008;
+      return <path key={v} d={`M${x - d},${L.hy + (s.y + 0.17) * L.headPx}L${x},${L.stripTop + L.stripH + L.ext}`} fill="none" stroke={s.c} strokeWidth={L.headPx * 0.016} strokeLinecap="round" />;
+    })}
+  </svg>
+);
 
 const BAN_H3 = 400;
 const FACE_C: Pt = [W / 2, 1100]; // 効果の中心（顔の高さ）
@@ -248,6 +258,7 @@ const ShortCharV3: React.FC<{ slot: ShotChar; L: Layout3; index: number; view?: 
       transform: `translate(${m.tx}px,${m.ty}px) rotate(${m.rot}deg) scale(${m.sx},${m.sy})`,
     }}>
       {src ? <CharImg3 slot={slot} L={L} src={src} onError={onError} mood={mood} mouthOn={mouthOn} /> : null}
+      {src && (slot as CharV3).sode ? <SodeKao s={(slot as CharV3).sode!} L={L} flip={slot.flip} /> : null}
       {slot.marks?.length ? (
         <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={markView(view, L.left, L.top)} />
       ) : null}

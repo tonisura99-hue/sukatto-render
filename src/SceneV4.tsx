@@ -41,6 +41,18 @@ const splitQ = (s: Pt, e: Pt, h: Pt, t: number): [Pt, Pt] => {
 const dark = (hex: string, k: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("")}`;
 const FUCHI = 0.66; // 同じ服の色どうしが重なる所の、境の線の暗さ（いらすとやのスーツの絵の線は 0.5〜0.7）
 const LINE_K = 0.075; // 描き足す腕のふちの線の太さ（片側・腕の幅の倍＝約6px）＝元の絵の、反対の腕の線と同じ見た目
+// 体の前に重ねる腕（rim）の、肩の丸の外がわを回る線。そでの外のふちの線と同じ太さで始まり、肩の上で細くなって、体の輪郭へつながる。
+// 無いと、ふちの線が肩の途中でぷつんと始まった（ep101 f1384）。t＝そでの外へはみ出す太さ（px）
+const shoulderRim = (a: ArmPose, t: number): string => {
+  const dx = a.e[0] - a.s[0], dy = a.e[1] - a.s[1], n = Math.hypot(dx, dy) || 1, k = -dy * a.side > 0 ? 1 : -1;
+  const d: Pt = [dx / n, dy / n], o: Pt = [(-dy / n) * k, (dx / n) * k]; // d＝腕の向き・o＝腕の外がわの向き
+  const pts = Array.from({ length: 27 }, (_, i) => {
+    const deg = -6 + i * 6, th = (deg * Math.PI) / 180, g = deg <= 90 ? 1 : Math.cos((((deg - 90) / 60) * Math.PI) / 2) ** 2;
+    const r = a.w / 2 + t * g;
+    return `${a.s[0] + (o[0] * Math.cos(th) - d[0] * Math.sin(th)) * r},${a.s[1] + (o[1] * Math.cos(th) - d[1] * Math.sin(th)) * r}`;
+  });
+  return `M${a.s[0]},${a.s[1]}L${pts.join("L")}Z`;
+};
 // part＝折った腕（fold）の片方だけ：upper＝上腕（体の後ろに描く）・fore＝前腕（体の前に描く）。1本で前に描くと、肩が玉になってエプロンに重なる
 const ArmsSvg: React.FC<{ arms: ArmPose[]; people: (who: ArmPose["who"]) => PersonMeta | undefined; part?: "upper" | "fore" }> = ({ arms, people, part }) => (
   <svg width={W} height={H + 400} style={{ position: "absolute", left: 0, top: 0, overflow: "visible", filter: "url(#v4-paper)" }}>
@@ -83,7 +95,7 @@ const ArmsSvg: React.FC<{ arms: ArmPose[]; people: (who: ArmPose["who"]) => Pers
       const cut = m.bare ? 0.46 : 0.93;
       const [q, p] = splitQ(a.s, a.e, a.h, cut);
       const [cq, cp] = splitQ(a.s, a.e, a.h, m.bare ? 0.38 : 0.84);
-      const line = lw ? <>{lineCap}<path d={`M${a.s[0]},${a.s[1]}Q${q[0]},${q[1]} ${p[0]},${p[1]}`} stroke={lc} strokeWidth={a.w * 1.04 + lw} strokeLinecap="butt" /></> : null;
+      const line = lw ? <>{lineCap}{a.rim ? <path d={shoulderRim(a, a.w * 0.02 + lw / 2)} fill={lc} stroke="none" /> : null}<path d={`M${a.s[0]},${a.s[1]}Q${q[0]},${q[1]} ${p[0]},${p[1]}`} stroke={lc} strokeWidth={a.w * 1.04 + lw} strokeLinecap="butt" /></> : null;
       const cuff = <path d={`M${a.s[0]},${a.s[1]}Q${q[0]},${q[1]} ${p[0]},${p[1]}`} stroke={m.cuff} strokeWidth={a.w * 1.04} strokeLinecap="butt" />;
       const sleeve = <path d={`M${a.s[0]},${a.s[1]}Q${cq[0]},${cq[1]} ${cp[0]},${cp[1]}`} stroke={m.sleeve} strokeWidth={a.w} strokeLinecap="butt" />;
       const cap = <circle cx={a.s[0]} cy={a.s[1]} r={a.w / 2} fill={m.sleeve} />;
@@ -171,7 +183,8 @@ const udeOf = (m: PersonMeta, side: number, flip: boolean): number[] | undefined
   return u && (flip ? u.map((v) => -v) : u);
 };
 // 台がある場面で、手が台に掛かる時は、腕を台の後ろまで通す（cut を画面の外へ）＝手が台のふちで半分だけのぞかない。
-// 手前の紙・札（cover）に手首が隠れる時は、手を描かない（te=false）＝紙の下から指の先だけがのぞき、その人が持っているように見えた（ep102 L22）
+// 手前の紙・札（cover）に手首が隠れる時は、手を描かない（te=false）＝紙の下から指の先だけがのぞき、その人が持っているように見えた（ep102 L22）。
+// その腕は、紙の下のふちより上で切る＝紙が動いている間も、手の無いそで口が紙の下に出ない（同 f1413〜1416）
 type Hang = ArmSide & { x: number; te: boolean };
 const hangSides = (m: PersonMeta | undefined, flip: boolean, sides: ArmSide[], expression: string, head: HeadSpec, daiY?: number, cover?: PropPose): Hang[] => {
   if (!m || m.armsNg?.includes(expression)) return [];
@@ -180,7 +193,9 @@ const hangSides = (m: PersonMeta | undefined, flip: boolean, sides: ArmSide[], e
   return [-1, 1].filter((side) => !sides.some((s) => s.side === side) && udeOf(m, side, flip)).map((side) => {
     const [o, i] = udeOf(m, side, flip)!, cx = head.x + ((o + i) / 2) * head.w;
     const hid = !!cover?.card && Math.abs(cx - cover.x) < (cover.w * cover.sc) / 2 && dy > -ch && dy < ch + 0.12 * head.w; // そで口が見えない＝手だけのぞく
-    return { side, cut: back ? 9 : m.shY + TE_Y, x: i, te: !back && !hid };
+    const r = ((cover?.rot ?? 0) * Math.PI) / 180, half = (Math.abs(o - i) / 2) * head.w;
+    const under = hid ? cover!.y + ch / Math.cos(r) + (cx - cover!.x) * Math.tan(r) - half * Math.abs(Math.tan(r)) - CUT_SOFT - 8 : 1e9; // その腕の所の、紙の下のふち
+    return { side, cut: back ? 9 : Math.min(m.shY + TE_Y, (under - head.y) / head.w), x: i, te: !back && !hid };
   });
 };
 // 手より下の体。胸までの絵を下へのばすと、腕を切ったあとは細い柱（頭の幅の3割）になる人（sode）だけ、手首の高さから

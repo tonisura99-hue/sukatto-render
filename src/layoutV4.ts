@@ -148,7 +148,8 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
     if (s.dai) out.daiY = MOTSU_DAI;
     if (s.prop) {
       const b = fit(s.prop, 640, 500);
-      const lift = 1 - outBack(ramp(fi, 0, 8));
+      // 行きすぎは3割だけ（約9px）。7%（約30px）のままだと、飛び出した直後の5コマだけ、どなる口の下3割を隠した（ep101 L19 f1093〜1097）
+      const up = 1 - outBack(ramp(fi, 0, 8)), lift = up < 0 ? up * 0.3 : up;
       const push = s.t === undefined ? 0 : outBack(ramp(f, s.t, s.t + 5));
       const sc = 1 + 0.16 * push;
       // 服は、えり元が見えるだけあごから離す。札・紙は、突き出しても上の端を上げない（真ん中を軸に大きくしたら、どなる口の下3割を隠した＝ep101 L19）
@@ -221,7 +222,7 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const x1 = s.a ? 694 : 640;
       const y1 = s.a ? 1452 : 1130;
       const x = lerp(x1 - 420, x1, p);
-      const y = lerp(y1 + 430, y1, p);
+      const y = lerp(y1 + 430, y1, Math.min(1, p)); // 行きすぎは横だけ。上へも行きすぎると、札の下から相手のそで口（手なし）がのぞいた（ep102 L22 f1413〜1416）
       const rot = lerp(s.shizuka ? -8 : -22, s.prop.ue ? 0 : 3, p) + Math.sin(f / (s.shizuka ? 9 : 6)) * 1.2;
       out.prop = place(s.prop, b.w, b.h, x, y, rot);
       // 左下の角を下から持つ（字を隠さない）。服や掛けた物（ue）は上のふちを持つ
@@ -276,7 +277,8 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
         const x = W / 2 + side * lerp(300, 322, down);
         const y = lerp(1230, 1668, down);
         const hand: Hand = { kind: "grip", x, y, size: 190, rot: side < 0 ? 90 : -90, flip: side > 0 };
-        out.arms.push(armTo("a", pm(s.a), a, side, hand, lerp(150, 96, down), lerp(120, -90, down), "behind", [x + side * 2, y - 62]));
+        // 振り下ろす途中は、腕が横を向く＝そで口が縦になって、手の上に黒い角がはみ出した（ep101 f490）→ 途中だけ、手首を手の真ん中へ
+        out.arms.push(armTo("a", pm(s.a), a, side, hand, lerp(150, 96, down), lerp(120, -90, down), "behind", [x + side * 2, y - 62 + 46 * Math.sin(Math.PI * down)]));
       }
       if (since >= 0) out.hit = since;
       out.hitAt = [W / 2, 1660];
@@ -319,23 +321,15 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const hs = 150;
       const lx = x - b.w / 2 + hs * 0.1 - easeOut(ramp(f, t0 + 9, t0 + 17)) * 90;
       const rx = x + b.w / 2 - hs * 0.1 + (1 - easeOut(ramp(f, t0 - 6, t0))) * 70;
-      // 手首は手の絵の中へ（外だと、肌の角がとげに見える）。腕は体の後ろから出す＝No.10
-      // 手が肩の真下に来たら、ひじの下がりを浅く（深いままだと、腕が手の下を回って、そでの底が手の下からのぞく）
-      const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, wx: number): boolean => {
-        const reach = (wx - shoulder(pm(s[who]), hd, side, who === "c")[0]) * side; // 正＝相手の方へ伸ばす・負＝自分の体をまたぐ
-        // 手が自分の体の前まで戻っている間は、外がわの腕を曲げて体の前で持つ。内がわの肩から体の後ろを通すと、
-        // 腕が見えずに手だけが浮き、内がわの肩がこぶに見えた（ep101 No.13・ep102 L21）
-        if (reach < -60) {
-          out.arms.push({ ...armTo(who, pm(s[who]), hd, -side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 46, -10, "front", [wx, y + 10], 0.04), rim: true });
-          return true;
-        }
-        const far = clamp01(Math.abs(reach) / 190);
-        out.arms.push(armTo(who, pm(s[who]), hd, side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 10, 90 * far, "behind", [wx, y + 10]));
-        return false;
+      // 手は、はじめから終わりまで、相手から遠い側（外がわ）の腕1本で出す。自分の体の前を通して、相手の方へ伸ばす。
+      // 手が体の前にある間は外がわ・離れたら内がわ、と持ち替えていた時は、腕の付け根が1コマで反対の肩へ飛んだ（ep101 L24 f1372→1373 ほか3場面）。
+      // 内がわの腕だけにすると、体の後ろを通って見えなくなり、手だけが浮く（ep101 No.13・ep102 L21）。使わない内がわの腕は、下げたまま
+      // 手首は手の絵の中へ（外だと、肌の角がとげに見える）
+      const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, wx: number) => {
+        out.arms.push({ ...armTo(who, pm(s[who]), hd, -side, { kind: "grip", x: gx, y: y + 10, size: hs, rot: 0, flip: side < 0 }, 46, -10, "front", [wx, y + 10], 0.04), rim: true });
       };
       give("a", out.a, 1, lx, lx - hs * 0.1);
-      const cOuter = give("c", out.c, -1, rx, rx + hs * 0.1);
-      if (p > 0.75 && !cOuter) out.cuts = [{ who: "c", side: 1, cut: (y - 26 - out.c.y) / out.c.w }]; // 手の絵（高さ116px）の後ろで消えきる高さ
+      give("c", out.c, -1, rx, rx + hs * 0.1);
     }
     out.focus = [W / 2, 1140];
   } else {
