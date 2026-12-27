@@ -1,9 +1,16 @@
 import React from "react";
-import { Composition } from "remotion";
+import { Composition, Freeze, useCurrentFrame } from "remotion";
 import { SukattoVideo, totalFrames, FPS } from "./SukattoVideo";
 import { BannerLabV2 } from "./ShortV2";
 import { SukattoShortEntryV3 } from "./ShortV3";
 import { DEMO_CUTS } from "./demoCuts";
+
+// 手元の試し焼き（tools/see.mjs）だけに使う入口：i 番目のコマに、動画の koma[i] コマ目の絵を出す＝飛び飛びのコマを、頁を開いたまま続けて焼ける
+//   尺は元の動画と同じにしておく（絵の側が尺を見ても、同じ絵になる）。焼くのは頭から koma の数だけ
+const Tobi: React.FC<React.ComponentProps<typeof SukattoShortEntryV3> & { koma: number[] }> = ({ koma, ...rest }) => {
+  const i = useCurrentFrame();
+  return <Freeze frame={koma[Math.min(i, koma.length - 1)] ?? 0}><SukattoShortEntryV3 {...rest} /></Freeze>;
+};
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -42,6 +49,18 @@ export const RemotionRoot: React.FC = () => {
         width={1080}
         height={1920}
         defaultProps={{ cuts: DEMO_CUTS, banner: { series: "スカッとスレ", episode: "サンプル", glow: "gold" } }}
+        calculateMetadata={({ props }) => ({
+          durationInFrames: totalFrames(props.cuts),
+        })}
+      />
+      <Composition
+        id="SukattoTobi"
+        component={Tobi}
+        durationInFrames={totalFrames(DEMO_CUTS)}
+        fps={FPS}
+        width={1080}
+        height={1920}
+        defaultProps={{ cuts: DEMO_CUTS, banner: { series: "スカッとスレ", episode: "サンプル", glow: "gold" }, koma: [0] }}
         calculateMetadata={({ props }) => ({
           durationInFrames: totalFrames(props.cuts),
         })}

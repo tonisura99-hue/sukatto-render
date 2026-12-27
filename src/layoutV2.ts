@@ -120,6 +120,12 @@ export const MARK_ANCHOR: Record<string, [number, number, number]> = {
   sigh: [-150, 0.6, 0.3],
 };
 export const MARK_DEFAULT: [number, number, number] = [-60, 0.64, 0.3];
+// 汗の印は、頭のふち（髪や耳の端）に付ける。数字＝印の中心を、ふちからどれだけ外に置くか（頭の幅の倍）。
+//   どの人も頭の中心から 0.58倍の所に置いていたので、人の絵 40組の全部で頭から離れていた（頭の幅の 3〜15%＝画面で約20〜90px）
+//   ＝しずく1つが宙に浮いて見えた（ep102 台帳 No.9・ep103 台帳 No.3）。ふちの場所は tools/scene_v4.py が、その表情の絵から測る（MarkView の edge）
+export const EDGE_MARK: Record<string, number> = { sweat: 0.03, fly_sweat: 0.13 };
+// しずくの先が右上を向いた絵。頭の右に出す時は左右を返す＝先が頭の方を向く（頭から落ちた汗に見える）
+const TIP_RIGHT = new Set(["sweat"]);
 // 頭の左上に置く向きで描かれた印（驚きのとげ＝とげが左上・平らな側が右下）。頭の右に出す時は左右を返す＝とげが頭の外を向く（ep101 台帳 No.12）
 const LEFT_ART = new Set(["shock"]);
 // 増える印の置き場（頭の右上の四半分・A-24）。一直線に並ばないよう角度と距離を互い違いに（④の still で直した）
@@ -148,7 +154,10 @@ export const BIG_PULL = 0.62;
 //   頭の左半分にもともとある印（steam・sigh）は動かさない。big（crash・大写し）の時は big の折り返しだけ（二重に折り返さない）
 // 画面 = s × 世界 + (dx, dy)。ox・oy＝人物の箱の左上（世界の座標）。印の座標は人物の箱の中（左上が0）
 // low＝字幕に押されて下がる印の大きさの上限（画面の px。場面を組む v4 だけが渡す＝まゆに重ねない）
-export type MarkView = { s: number; dx: number; dy: number; ox: number; oy: number; big?: boolean; fold?: number; low?: number };
+// edge＝汗の印の高さでの頭のふち［画面の左, 右］（頭の中心から・頭の幅の倍）。無ければ前と同じ置き場（v3 までの回）
+export type MarkView = { s: number; dx: number; dy: number; ox: number; oy: number; big?: boolean; fold?: number; low?: number; edge?: [number, number] };
+// 絵の左右のふち（ShotChar の fuchi）を、画面の左右に。flip＝絵を左右逆に描く
+export const edgeOf = (fuchi: [number, number] | undefined, flip?: boolean): [number, number] | undefined => (fuchi && flip ? [fuchi[1], fuchi[0]] : fuchi);
 export const foldAngle = (ang: number, fold: number): number => {
   const t = Math.max(0, Math.min(1, fold));
   return ang > -90 ? ang + (-180 - 2 * ang) * t : ang;
@@ -164,6 +173,9 @@ export const markBoxes = (
     const [a0, r0, s0] = MARK_ANCHOR[sp.name] ?? MARK_DEFAULT;
     const size0 = Math.min(230, s0 * headPx);
     const start = mt0?.[mi] ?? mi * 4;
+    // 頭のふちに付ける印（1つだけの汗）。side＝画面の左 -1／右 1
+    const gap = !multi && v?.edge && !v.big && !v.fold ? EDGE_MARK[sp.name] : undefined;
+    const atEdge = (side: number) => hx + side * (v!.edge![side < 0 ? 0 : 1] + gap!) * headPx;
     const phase = sp.flow ? Math.floor(frame / 9) : 0;
     for (let k = 0; k < sp.count; k++) {
       let [ang, rad] = multi ? MULTI_SLOTS[(k + phase * 3) % MULTI_SLOTS.length] : [a0 - mi * 40, r0];
@@ -174,12 +186,12 @@ export const markBoxes = (
         ang = foldAngle(ang, v.fold);
       }
       const a = (ang * Math.PI) / 180;
-      let cx = hx + Math.cos(a) * rad * headPx;
+      let cx = gap === undefined ? hx + Math.cos(a) * rad * headPx : atEdge(1);
       let cy = hy + Math.sin(a) * rad * headPx;
       let size = size0;
       // 場面（v4）：右寄りの人の、目の高さの印（汗）は、右のボタンの列に押されて目に重なる → 頭の左へ回す
       //   （カメラを通す前の座標で決める＝寄りの途中で左右に跳ばない）
-      if (v?.low && ang > -20 && v.ox + cx > MARK_TURN_X) cx = 2 * hx - cx;
+      if (v?.low && ang > -20 && v.ox + cx > MARK_TURN_X) cx = gap === undefined ? 2 * hx - cx : atEdge(-1);
       if (v && v.s > 0) {
         let S = Math.min(size0 * v.s, v.big ? MARK_MAX_BIG : MARK_MAX);
         if (v.low && v.s * (v.oy + cy) + v.dy < MARK_SAFE.y0 + MARK_PAD + S * 0.55) S = Math.min(S, v.low);
@@ -190,7 +202,7 @@ export const markBoxes = (
         cy = (Y - v.dy) / v.s - v.oy;
         size = S / v.s;
       }
-      out.push({ name: sp.name, mi, k, cx, cy, size, t: start + k * MARK_STEP, flow: sp.flow, mirror: LEFT_ART.has(sp.name) && cx > hx });
+      out.push({ name: sp.name, mi, k, cx, cy, size, t: start + k * MARK_STEP, flow: sp.flow, mirror: (LEFT_ART.has(sp.name) || (gap !== undefined && TIP_RIGHT.has(sp.name))) && cx > hx });
     }
   });
   return out;

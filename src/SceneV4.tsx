@@ -327,7 +327,7 @@ const Rig: React.FC<{
       )}
       {front ? <div style={inner}>{front}</div> : null}
       {part !== "body" && slot.marks?.length ? (
-        <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={sceneMark(markView(view, L.left, L.top))} />
+        <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={sceneMark(markView(view, L.left, L.top, slot, flip))} />
       ) : null}
     </div>
   );

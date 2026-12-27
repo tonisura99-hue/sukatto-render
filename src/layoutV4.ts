@@ -40,6 +40,7 @@ export type SceneIn = {
   yubi?: boolean; // a が b を指さす（kata）
   tataku?: boolean; // a が台を叩く（dai）
   haru?: boolean; // b の手が物に付く（miru）
+  nagare?: boolean; // 見る場面（miru）：カメラが横へ回り込みながら寄る（下の MIRU_NAGARE）。2026-12-27 より前の表には無い＝前の回の絵は変わらない
   shizuka?: boolean; // 静かに見せる（miseru）＝突きつけない・のけぞらない・当たりの線なし
   tomeru?: boolean; // 落とさずに止める（suteru）＝「捨てるわよ」とおどすだけの行。あとの行で、その物がまた出てくる時
   flip?: boolean; // 左右を入れ替える
@@ -122,6 +123,15 @@ export const yubiTip = (h: Hand): Pt => {
 export type ArmCut = { who: ArmPose["who"]; side: number; cut: number };
 const MOTSU_DAI = 1700; // 物を両手で持つ人の手前の台（腕を描き足した体は、下が細い柱に見える＝No.1）
 const MIRU_TOP = 768; // 壁の物の上の端（寄りきっても字幕の下に収まる高さ）
+// 見る場面（miru）の、カメラの回り込み（1コマの px と、行き着く所）。壁と物はいっしょに・手前の後ろ姿は速く、同じ向きへ流す＝見ている物が、だんだんよく見える
+//   前は、壁が止まったまま寄るだけ＝顔の写らないカットの中で動きがいちばん小さく（2.1〜3.5・線 3.6）、ep103 は採点の N9 を割って本番を焼き直した
+//   kabe の幅は、壁の絵の余り（k＝1.24倍＝左右 130px。前の回の表は 1.16倍のまま）の中。haru（手が物に付く）は、腕がのびないように、壁との差を小さく
+export const MIRU_NAGARE = { kabe0: 50, kabe: 3.5, kabeEnd: -100, hito0: 24, hito: 5.8, hitoEnd: -235, haru: 1.2, haru0: 90, haruEnd: -40, k: 1.24 };
+export const miruKabe = (s: SceneIn, f: number): number => { // 壁と物の横のずれ（px・画面の向き＝左右の入れ替えのあと）
+  if (s.kind !== "miru" || !s.nagare) return 0;
+  const M = MIRU_NAGARE; // 手で貼る時は右へ 50px ほど寄せて始める＝衝撃の行の赤い「!!」（左上に固定）が、貼る手にかぶりにくい
+  return (s.flip ? -1 : 1) * Math.max(s.haru ? M.haruEnd : M.kabeEnd, (s.haru ? M.haru0 : M.kabe0) - f * M.kabe);
+};
 const WATASU_SUM = 996; // watasu の2人の x の和。左右を入れ替えても、右の人がボタンの列（x940）に入らない
 const NONE: PersonMeta = {
   skin: "#ffc89d", sleeve: "#888888", cuff: "#666666", bare: false, shY: 0.72, shL: -0.25, shR: 0.25, cutL: -0.25, cutR: 0.25, grip: "", back: "",
@@ -241,18 +251,21 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
     out.focus = [650, 1160];
   } else if (s.kind === "miru") {
     // b（後ろ姿）が、壁の貼り紙や建物を見る。貼る（haru）ときは b の手が物の端に付く
-    out.b = { x: 240 + near, y: 1430, w: 540 };
+    const kabe = miruKabe({ ...s, flip: false }, f), M = MIRU_NAGARE;
+    const hito = !s.nagare ? near : s.haru ? kabe - f * M.haru : Math.max(M.hitoEnd, M.hito0 - f * M.hito);
+    out.b = { x: 240 + hito, y: 1430, w: 540 };
     if (s.prop) {
       const b = fit(s.prop, 620, 740);
       const slap = outBack(ramp(fi, 0, 5));
-      out.prop = place(s.prop, b.w, b.h, 660, MIRU_TOP + b.h / 2, lerp(-9, 0, slap), lerp(1.35, 1, slap));
+      const px = 660 + kabe;
+      out.prop = place(s.prop, b.w, b.h, px, MIRU_TOP + b.h / 2, lerp(-9, 0, slap), lerp(1.35, 1, slap));
       if (f >= 4) {
         out.hit = f - 4;
-        out.hitAt = [660, MIRU_TOP + b.h / 2];
+        out.hitAt = [px, MIRU_TOP + b.h / 2];
       }
       if (s.haru) {
         const hs = 176;
-        const gx = 660 - b.w / 2 + 8; // 左上のテープを押さえる＝見出しの字（左の端から 60px〜）に手を掛けない
+        const gx = px - b.w / 2 + 8; // 左上のテープを押さえる＝見出しの字（左の端から 60px〜）に手を掛けない
         const gy = MIRU_TOP + 80;
         out.arms.push(armTo("b", pm(s.b), out.b, 1, { kind: "grip", x: gx, y: gy, size: hs, rot: -18, flip: false }, 40, -40, "behind", [gx - hs * 0.3, gy + 40]));
       }

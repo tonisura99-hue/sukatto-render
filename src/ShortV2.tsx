@@ -48,7 +48,7 @@ import {
   ShortAnchor,
   ShortOccluder,
 } from "./SukattoVideo";
-import { W, H, VIS_C, camAt, charLayout, closeLayout, frontLayout, frontMixAt, markBoxes, segAt } from "./layoutV2";
+import { W, H, VIS_C, camAt, charLayout, closeLayout, edgeOf, frontLayout, frontMixAt, markBoxes, segAt } from "./layoutV2";
 import type { MarkView, Pt } from "./layoutV2";
 
 // 字の幅の見積もり（全角＝1字・半角＝0.55字）。SVG の字は折り返さないので、はみ出す行だけ textLength で縮める
@@ -385,8 +385,9 @@ export const MarksV2: React.FC<{ marks: string[]; mt0?: number[]; hx: number; hy
 // そのコマのカメラ（画面 = s × 世界 + (dx, dy)）。big＝頭が画面いっぱい（crash・大写し）
 // fold＝奥の人の印を左右に折り返す割合（㉑・手前に2人目が入った割合＝layoutV2.ts の foldAngle）
 export type CamView = { s: number; dx: number; dy: number; big?: boolean; fold?: number };
-export const markView = (v: CamView | undefined, ox: number, oy: number): MarkView | undefined =>
-  v ? { s: v.s, dx: v.dx, dy: v.dy, big: v.big, fold: v.fold, ox, oy } : undefined;
+// slot・flip＝汗の印を頭のふちに付けるため（fuchi の無い回＝v3 までは、前と同じ置き場）
+export const markView = (v: CamView | undefined, ox: number, oy: number, slot?: ShotChar, flip = slot?.flip): MarkView | undefined =>
+  v ? { s: v.s, dx: v.dx, dy: v.dy, big: v.big, fold: v.fold, ox, oy, edge: edgeOf(slot?.fuchi, flip) } : undefined;
 
 // ---------- 人物（A-04 大きさ＋B-05 白フチ＋A-09 せり上がり＋A-14 怒りの顔の震え） ----------
 // A-09：A3 の実測（2コマごとの上がり幅 約270→255→150px＠720＝1080で405→383→225px・だんだん遅く）をそのまま並べる

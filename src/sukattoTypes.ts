@@ -133,7 +133,8 @@ export type CamV2 = {
   max?: number;
 };
 /** ショットの中の人物。t0＝その人物の時計の0（ショットの頭からのコマ。cut の後は負もある）。mt0＝印ごとの出る時刻（t0 から） */
-export type ShotChar = CharSlot & { t0?: number; anim?: string; front?: boolean; mt0?: number[] };
+// fuchi＝汗の印の高さでの頭のふち［絵の左, 右］（頭の中心から・頭の幅の倍。汗の印がある時だけ tools/scene_v4.py が書く）
+export type ShotChar = CharSlot & { t0?: number; anim?: string; front?: boolean; mt0?: number[]; fuchi?: [number, number] };
 export type ShotDeco = Deco & { t0?: number };
 /** ショットの中の「今の絵」（f コマから、次の状態の f まで） */
 export type ShotState = {

@@ -73,7 +73,7 @@ import {
 } from "./layoutV3";
 import type { Layout3, MouthAlt, ActKind, MoodKind } from "./layoutV3";
 import { SceneDefs, SceneV4 } from "./SceneV4"; // 改善②：場面を組む（shot.scene がある時だけ）
-import { sceneFocus } from "./layoutV4";
+import { MIRU_NAGARE, miruKabe, sceneFocus } from "./layoutV4";
 import type { SceneIn } from "./layoutV4";
 
 // v3 で行に足す印（tools/shots_v3.py が書く）。talker＝その行で話している人の配役名／lead＝語りの行で主に映っている人／
@@ -260,7 +260,7 @@ const ShortCharV3: React.FC<{ slot: ShotChar; L: Layout3; index: number; view?: 
       {src ? <CharImg3 slot={slot} L={L} src={src} onError={onError} mood={mood} mouthOn={mouthOn} /> : null}
       {src && (slot as CharV3).sode ? <SodeKao s={(slot as CharV3).sode!} L={L} flip={slot.flip} /> : null}
       {slot.marks?.length ? (
-        <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={markView(view, L.left, L.top)} />
+        <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={markView(view, L.left, L.top, slot)} />
       ) : null}
       {slot.thought ? (
         <div style={{ position: "absolute", left: L.hx - L.headPx * 0.62, top: L.hy - L.headPx * 0.55 }}>
@@ -407,17 +407,17 @@ const LightningV3: React.FC = () => {
 // 写真の背景：行の間ずっと寄り続ける＋ゆっくり横に流れる＋斜めの光が流れる（v2 は横に ±12px だけ）
 //   段②（粗1 の直し）：横の流れを「行ったり来たり ±40px」から「片方へ流れ続ける（1コマ 約4px・ショットごとに向きを替える）」へ。
 //   r4 の採点で、写真の背景＋人物のカットだけ動きが 2.4〜3.5 で残った（寄りと ±40px では、縮めた物差しの上で 1px に届かない）
-const KenBurnsV3: React.FC<{ bg: string; seed?: number; scene?: "flow" | "wall" }> = ({ bg, seed = 0, scene }) => {
+const KenBurnsV3: React.FC<{ bg: string; seed?: number; scene?: "flow" | "wall"; muki?: number; kabe?: number }> = ({ bg, seed = 0, scene, muki, kabe }) => {
   const frame = useCurrentFrame();
-  // 改善②：場面を組むショット。flow＝奥の部屋だけを流す（主役と台は止まったまま＝カメラが回り込む動き。流れる向きは scene.dir と同じ）
-  //   wall＝壁の貼り紙を見る場面：貼り紙と壁がずれないように背景は止める（寄りだけで動かす）
+  // 改善②：場面を組むショット。flow＝奥の部屋だけを流す（主役と台は止まったまま＝カメラが回り込む動き。scene.dir が 1 なら右へ＝手前の後ろ姿〈layoutV4 の near〉と逆）
+  //   wall＝壁の貼り紙を見る場面：貼り紙と壁がずれないように、背景は貼り紙と同じだけ動かす（kabe＝layoutV4 の miruKabe。前の回の表では無し＝止まったまま、寄りだけ）
   if (scene) {
-    const k = scene === "wall" ? 1.16 : Math.min(1.42, 1.3 + frame * 0.0014);
+    const k = scene === "wall" ? (kabe === undefined ? 1.16 : MIRU_NAGARE.k) : Math.min(1.42, 1.3 + frame * 0.0014);
     const t = Math.abs(((frame * 2.9) % 460) - 230) - 115;
     return (
       <AbsoluteFill style={{ background: "#f6f1e7", overflow: "hidden" }}>
         <Img src={staticFile(bg)} style={{
-          width: "100%", height: "100%", objectFit: "cover", transform: `scale(${k}) translate(${scene === "wall" ? 0 : (seed % 2 === 0 ? -1 : 1) * t}px,0px)`,
+          width: "100%", height: "100%", objectFit: "cover", transform: `scale(${k}) translate(${scene === "wall" ? (kabe ?? 0) / k : (muki ? -muki : seed % 2 === 0 ? -1 : 1) * t}px,0px)`,
         }} />
       </AbsoluteFill>
     );
@@ -583,14 +583,14 @@ const ActBgV3: React.FC<{ kind: ActKind }> = ({ kind }) => (
   </AbsoluteFill>
 );
 
-const BackgroundV3: React.FC<{ bg: string; seed?: number; scene?: "flow" | "wall" }> = ({ bg, seed, scene }) => {
+const BackgroundV3: React.FC<{ bg: string; seed?: number; scene?: "flow" | "wall"; muki?: number; kabe?: number }> = ({ bg, seed, scene, muki, kabe }) => {
   const frame = useCurrentFrame();
   let inner: React.ReactNode;
   if (bg.startsWith("plain:")) inner = <AbsoluteFill style={{ background: bg.slice(6) }} />;
   else if (bg === "abstract:focus") inner = <FocusV3 steady={!!scene} />;
   else if (bg === "abstract:burst_bw") inner = <BurstBWV3 />;
   else if (bg === "abstract:lightning") inner = <LightningV3 />;
-  else if (bg.startsWith("assets/")) inner = <KenBurnsV3 bg={bg} seed={seed} scene={scene} />;
+  else if (bg.startsWith("assets/")) inner = <KenBurnsV3 bg={bg} seed={seed} scene={scene} muki={muki} kabe={kabe} />;
   else {
     // ほかの柄（共用の Background）はそのまま描き、ゆっくり脈打たせる
     inner = (
@@ -748,7 +748,7 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
       <AbsoluteFill style={{ transform: whipX ? `translateX(${whipX}px)` : undefined, filter: worldFilter || undefined }}>
         <AbsoluteFill style={{ transformOrigin: "0 0", transform: `matrix(${cam.s},0,0,${cam.s},${cam.dx},${cam.dy})` }}>
           <AbsoluteFill style={{ filter: bgFilter || undefined }}>
-            {act ? <ActBgV3 kind={act.kind} /> : mood ? <MoodBgV3 kind={mood} /> : <BackgroundV3 bg={bg} seed={shot.from} scene={scene ? (scene.kind === "miru" ? "wall" : "flow") : undefined} />}
+            {act ? <ActBgV3 kind={act.kind} /> : mood ? <MoodBgV3 kind={mood} /> : <BackgroundV3 bg={bg} seed={shot.from} scene={scene ? (scene.kind === "miru" ? "wall" : "flow") : undefined} muki={scene?.dir} kabe={scene?.nagare ? miruKabe(scene, frame) : undefined} />}
           </AbsoluteFill>
           {/* 端の暗がり。四方へ 40px 広く塗る（揺れで画面が少し縮んだコマに、端に明るい線が出た＝ep100 の検品 No.20）。中心と半径は px＝濃さは前と同じ */}
           {dof ? <div style={{ position: "absolute", left: -40, top: -40, width: W + 80, height: H + 80, background: `radial-gradient(${(W / 2) * Math.SQRT2}px ${H * 0.56 * Math.SQRT2}px at ${W / 2 + 40}px ${H * 0.56 + 40}px, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%)` }} /> : null}
