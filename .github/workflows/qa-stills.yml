@@ -7,7 +7,7 @@ name: qa-stills
 #   読み取り専用の鍵（Secrets の SUKATTO_ASSETS_TOKEN）で非公開の倉庫から「その回の物だけ」を取る。
 #   その前に「この倉庫のコード＝非公開の倉庫のその版のコード」を blob の指紋で確かめ、違えば止まる。
 # ⚠️ この倉庫は公開＝成果物とログは GitHub にログインした人ならだれでも見られる。
-#   成果物は静止画の PNG だけ（3日で消える）。素材そのもの・鍵はログにも成果物にも出さない
+#   成果物は静止画の PNG と、その md5 の一覧だけ（3日で消える）。素材そのもの・鍵はログにも成果物にも出さない
 #   （鍵の近くで set -x を使わない・入力は env で渡し、run の中に式を直に書かない）。
 
 on:
@@ -26,6 +26,11 @@ on:
         required: false
         default: ""
         type: string
+      have:
+        description: "もう手元にある絵の md5 の頭12桁（, でつなぐ）。同じ絵は成果物に入れない"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -38,6 +43,7 @@ jobs:
       SLUG: ${{ inputs.slug }}
       REF: ${{ inputs.ref }}
       FRAMES: ${{ inputs.frames }}
+      HAVE: ${{ inputs.have }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,9 +91,28 @@ jobs:
       - name: Render stills (PNG)
         run: node tools/stills_v2.mjs "episodes/$SLUG/cuts.json" out/stills "@out/qa/frames.tsv"
 
+      # 焼き直しで変わる絵は一部だけ（ほかは1バイトも変わらない）→ 呼んだ人がもう持っている絵は渡さない。全部の絵の md5 は md5.txt に残す
+      - name: Drop the stills the caller already has
+        run: |
+          cd out/stills
+          md5sum f*.png > md5.txt
+          if [ -n "$HAVE" ]; then
+            if ! printf '%s' "$HAVE" | grep -Eq '^[0-9a-f]{12}(,[0-9a-f]{12})*$'; then
+              echo "::error::have は md5 の頭12桁を , でつないだ形で渡す"
+              exit 1
+            fi
+            printf '%s\n' "$HAVE" | tr ',' '\n' > ../have.txt
+            while read -r h f; do
+              if grep -qx "${h:0:12}" ../have.txt; then rm -- "${f#\*}"; fi
+            done < md5.txt
+          fi
+          echo "渡す絵: $(find . -name 'f*.png' | wc -l) 枚／全部 $(wc -l < md5.txt) 枚"
+
       - uses: actions/upload-artifact@v4
         with:
           name: qa-stills-${{ inputs.slug }}
-          path: out/stills/f*.png
+          path: |
+            out/stills/f*.png
+            out/stills/md5.txt
           retention-days: 3
           if-no-files-found: error
