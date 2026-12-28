@@ -15,6 +15,16 @@ import type { ArmPose, Hand, HeadSpec, PersonMeta, PropPose, SceneIn, ScenePose 
 type CharImg = React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: () => void; mouthOn?: boolean; plain?: boolean }>;
 
 const SHADOW = "drop-shadow(0 10px 14px rgba(0,0,0,0.30))";
+// 稲妻の背景（紺色の夜）では、黒い影は見えず、黒い髪が背景に溶ける（髪と背景の明るさの比 1.09＝ep104 No.10）
+//   → 影の代わりに、稲光に照らされた青白いふちを付ける
+const RIM = "drop-shadow(0 0 4px rgba(190,212,255,0.90)) drop-shadow(0 0 16px rgba(120,160,255,0.40))";
+const RIM_MARK = "drop-shadow(0 0 3px rgba(255,240,236,0.95))"; // 気持ちの印（怒りの暗い赤）も、紺色に沈む
+const Shade = React.createContext(SHADOW);
+// 包むのは稲妻の場面だけ（いつも包むと、ほかの場面の紙や印のふちのにじみまで少し変わる＝検品の「変わった絵」が増える）
+const Marks: React.FC<{ slot: ShotChar; L: Layout3; view: React.ComponentProps<typeof MarksV2>["view"]; rim: boolean }> = ({ slot, L, view, rim }) => {
+  const marks = <MarksV2 marks={slot.marks ?? []} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={view} />;
+  return rim ? <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: L.h, filter: RIM_MARK }}>{marks}</div> : marks;
+};
 
 // 紙の粒と、ふちのゆらぎ（いらすとやの塗りに合わせる）
 export const SceneDefs: React.FC = () => (
@@ -135,7 +145,8 @@ const HandImg: React.FC<{ hand: Hand; m?: PersonMeta }> = ({ hand, m }) => {
 const PropImg: React.FC<{ p: PropPose }> = ({ p }) => {
   // lay＝台に寝かせる（手前へ倒す）。影は短く＝台に付いて見える
   const tf = `translate(-50%,-50%)${p.lay ? ` perspective(1300px) rotateX(${p.lay}deg)` : ""} rotate(${p.rot}deg) scale(${p.sc})`;
-  const filter = p.lay ? "drop-shadow(0 9px 5px rgba(60,35,10,0.42))" : SHADOW;
+  const shade = React.useContext(Shade);
+  const filter = p.lay ? "drop-shadow(0 9px 5px rgba(60,35,10,0.42))" : shade;
   if (p.photo) {
     return (
       <div style={{
@@ -282,7 +293,7 @@ const shoulderMove = (a: ArmPose, hd: HeadSpec, m: ReturnType<typeof rigMove>): 
 };
 // 体の後ろから腕を出す型：腕と体で1枚の切り絵にして、影も1つ。別々に影を付けると、体の影が腕に落ちて、そでの色が途中で変わる
 const CutOut: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div style={{ position: "absolute", left: 0, top: 0, width: W, height: H, filter: SHADOW }}>{children}</div>
+  <div style={{ position: "absolute", left: 0, top: 0, width: W, height: H, filter: React.useContext(Shade) }}>{children}</div>
 );
 // 人物1人。behind＝体の後ろ（影は体と1つ）・front＝体の前に、いっしょに動く物を重ねる。part＝体だけ・気持ちの印だけを描く（CutOut に入れる時）
 const sceneMark = (v: ReturnType<typeof markView>) => (v ? { ...v, low: SCENE_MARK } : v);
@@ -293,6 +304,7 @@ const Rig: React.FC<{
 }> = ({ slot, head, index, talk, flip, CharImg, view, recoil = 0, tremble = 0, calm = SCENE_CALM, behind, front, isBack, meta, armSides = [], noOver, part, daiY, cover }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const shade = React.useContext(Shade);
   const s2: ShotChar = { ...slot, flip };
   const m = rigMove(slot, head, index, talk, flip, frame, fps, calm, recoil, isBack, noOver);
   const L = m.L;
@@ -304,14 +316,14 @@ const Rig: React.FC<{
   const inner: React.CSSProperties = { position: "absolute", left: -L.left, top: -L.top, width: W, height: H };
   const hang = isBack || L.ext <= 0.5 ? [] : hangSides(meta, flip, armSides, slot.expression, head, daiY, cover);
   const sides = [...armSides, ...hang];
-  const suso = meta?.sode ? hang.filter((s) => s.cut < 9) : [];
+  const suso = hang.filter((s) => s.cut < 9 && (meta?.sode || !s.te)); // 紙に手がかくれる人は、だれでも広げる（腕を紙の下で切るので、細い柱だけが残る＝ep104 No.10）
   return (
     <div style={{
       position: "absolute", left: L.left, top: L.top, width: L.w, height: L.h, transformOrigin: `${L.hx}px ${L.hy}px`,
       transform: `translate(${tx}px,${ty}px) rotate(${m.rot}deg) scale(${m.sx},${m.sy})`,
     }}>
       {part === "marks" ? null : (
-        <div style={{ filter: part ? undefined : SHADOW, position: "absolute", left: 0, top: 0, width: L.w, height: L.h }}>
+        <div style={{ filter: part ? undefined : shade, position: "absolute", left: 0, top: 0, width: L.w, height: L.h }}>
           {behind ? <div style={inner}>{behind}</div> : null}
           {meta && suso.length && src ? (
             <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: H * 2, clipPath: `path("${suso.map((s) => susoClip(L, meta, flip, s)).join("")}")` }}>
@@ -326,9 +338,7 @@ const Rig: React.FC<{
         </div>
       )}
       {front ? <div style={inner}>{front}</div> : null}
-      {part !== "body" && slot.marks?.length ? (
-        <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={sceneMark(markView(view, L.left, L.top, slot, flip))} />
-      ) : null}
+      {part !== "body" && slot.marks?.length ? <Marks slot={slot} L={L} view={sceneMark(markView(view, L.left, L.top, slot, flip))} rim={shade === RIM} /> : null}
     </div>
   );
 };
@@ -462,5 +472,9 @@ export const SceneV4: React.FC<{
     );
   } else if (scene.kind === "watasu") body = <>{armed("a")}{armed("c")}{daiNode}{prop}{hands(armsIn)}</>;
   else body = <>{aNode}{prop}</>;
-  return <AbsoluteFill style={{ transform: shx || shy ? `translate(${shx}px,${shy}px)` : undefined }}>{body}</AbsoluteFill>;
+  return (
+    <Shade.Provider value={seg.bg === "abstract:lightning" ? RIM : SHADOW}>
+      <AbsoluteFill style={{ transform: shx || shy ? `translate(${shx}px,${shy}px)` : undefined }}>{body}</AbsoluteFill>
+    </Shade.Provider>
+  );
 };
