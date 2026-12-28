@@ -9,7 +9,7 @@ import { MarksV2, markView, useCharSrc } from "./ShortV2";
 import type { CamView } from "./ShortV2";
 import { SLIDE3, box3, charMotion3, mouthOpen3 } from "./layoutV3";
 import type { Layout3 } from "./layoutV3";
-import { BACK_CALM, EXT_MAX4, PHOTO_PAD, SCENE_CALM, SCENE_MARK, cutX, sceneShake, scenePose } from "./layoutV4";
+import { BACK_CALM, EXT_MAX4, PHOTO_PAD, SCENE_CALM, SCENE_MARK, TE_K, TE_MAX, TE_MIN, TE_Y, cutX, sceneShake, scenePose } from "./layoutV4";
 import type { ArmPose, Hand, HeadSpec, PersonMeta, PropPose, SceneIn, ScenePose } from "./layoutV4";
 
 type CharImg = React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: () => void; mouthOn?: boolean; plain?: boolean }>;
@@ -186,8 +186,7 @@ const armMask = (L: Layout3, m: PersonMeta | undefined, flip: boolean, sides: Ar
 };
 // 描き足さない側の、下げたままの腕：手首の高さで終わらせて、手を付ける。元の絵は胸までなので、体を下へのばすと、
 // 腕まで画面の下へのびる＝腕のない筒・手のない肌色の柱に見えた（ep101 No.2・No.7・ep102 の申し送り2）
-const TE_Y = 0.84; // 肩の点から手首まで（頭の幅の倍）＝いらすとやの全身の絵の実測（上腕 .44＋前腕 .40）
-const TE_K = 2.3, TE_MIN = 0.2, TE_MAX = 0.3; // 手の長さ＝腕の太さの倍・頭の幅の倍の下限と上限（全身の絵の手は .27）
+// 手首の高さ・手の長さの数字（TE_…）は layoutV4.ts に置く＝渡す場面の計算と、門番も同じ数字を使う
 // 画面の左 -1／右 1 の腕の［外がわの端, 内がわの端］（頭の中心から・頭の幅の倍）。flip＝絵が左右逆の人
 const udeOf = (m: PersonMeta, side: number, flip: boolean): number[] | undefined => {
   const u = (flip ? -side : side) < 0 ? m.udeL : m.udeR;

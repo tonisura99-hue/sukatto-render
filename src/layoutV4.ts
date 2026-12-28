@@ -135,6 +135,11 @@ export const miruKabe = (s: SceneIn, f: number): number => { // 壁と物の横�
 // watasu の腕は体の前に描く＝肩の丸が、肩の外へ出っぱって見えた（ep106 L20・どの回も）。付け根を体の内がわへ・その分だけ元の腕も高い所で切る（頭の幅の倍）。
 // 0.05・0.05・0.07・0.09 の4通りを6つの回で並べて決めた：0.07 から上は、元のそでの角や、長い髪の先が切れて見える
 const WATASU_UCHI = 0.05;
+// 下げたままの腕（使わない腕）の、肩の点から手首まで（頭の幅の倍）と、手の長さ（腕の太さの倍・頭の幅の倍の下限と上限）。描くのは SceneV4.tsx の HangHands
+export const TE_Y = 0.84; // いらすとやの全身の絵の実測（上腕 .44＋前腕 .40）
+export const TE_K = 2.3, TE_MIN = 0.2, TE_MAX = 0.3; // 全身の絵の手は .27
+const TE_AKI = 64; // 渡したあとに引く手の下のはしと、下げた手のそで口のあいだに、あけておく px
+const TE_AGE = 120; // そのために、引く手を上げてよい px の上限
 const WATASU_SUM = 996; // watasu の2人の x の和。左右を入れ替えても、右の人がボタンの列（x940）に入らない
 const NONE: PersonMeta = {
   skin: "#ffc89d", sleeve: "#888888", cuff: "#666666", bare: false, shY: 0.72, shL: -0.25, shR: 0.25, cutL: -0.25, cutR: 0.25, grip: "", back: "",
@@ -354,7 +359,12 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
         const uchi = side * WATASU_UCHI * hd.w;
         out.arms.push({ ...q, s: [q.s[0] + uchi, q.s[1]], e: [q.e[0] + uchi / 2, q.e[1]], cut: q.cut - WATASU_UCHI, rim: true });
       };
-      give("a", out.a, 1, lx, gl[1] + 4, lx - hs * 0.1);
+      // 渡したあとに引いた手が、自分の下げた手の真上へ来て、手が上下に2つくっついて見えた（ep107 L05 の検品 No.2）→ 近い時だけ、引きながら上へも逃がす。
+      // 台がある場面は、下げた手が台の後ろ＝見えないので、そのまま
+      const ma = pm(s.a), sageru = !s.dai && !!(ma.udeL || ma.udeR);
+      const sagari = out.a.y + (ma.shY + TE_Y) * out.a.w; // 下げた手のそで口の高さ
+      const age = sageru ? easeOut(ramp(f, t0 + 9, t0 + 17)) * Math.min(TE_AGE, Math.max(0, gl[1] + 4 + hs * 0.387 + TE_AKI - sagari)) : 0;
+      give("a", out.a, 1, lx, gl[1] + 4 - age, lx - hs * 0.1);
       give("c", out.c, -1, rx, gr[1] + 4, rx + hs * 0.1);
     }
     out.focus = [W / 2, 1140];
