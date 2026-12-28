@@ -132,6 +132,9 @@ export const miruKabe = (s: SceneIn, f: number): number => { // 壁と物の横�
   const M = MIRU_NAGARE; // 手で貼る時は右へ 50px ほど寄せて始める＝衝撃の行の赤い「!!」（左上に固定）が、貼る手にかぶりにくい
   return (s.flip ? -1 : 1) * Math.max(s.haru ? M.haruEnd : M.kabeEnd, (s.haru ? M.haru0 : M.kabe0) - f * M.kabe);
 };
+// watasu の腕は体の前に描く＝肩の丸が、肩の外へ出っぱって見えた（ep106 L20・どの回も）。付け根を体の内がわへ・その分だけ元の腕も高い所で切る（頭の幅の倍）。
+// 0.05・0.05・0.07・0.09 の4通りを6つの回で並べて決めた：0.07 から上は、元のそでの角や、長い髪の先が切れて見える
+const WATASU_UCHI = 0.05;
 const WATASU_SUM = 996; // watasu の2人の x の和。左右を入れ替えても、右の人がボタンの列（x940）に入らない
 const NONE: PersonMeta = {
   skin: "#ffc89d", sleeve: "#888888", cuff: "#666666", bare: false, shY: 0.72, shL: -0.25, shR: 0.25, cutL: -0.25, cutR: 0.25, grip: "", back: "",
@@ -347,7 +350,9 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       // 内がわの腕だけにすると、体の後ろを通って見えなくなり、手だけが浮く（ep101 No.13・ep102 L21）。使わない内がわの腕は、下げたまま
       // 手首は手の絵の中へ（外だと、肌の角がとげに見える）
       const give = (who: "a" | "c", hd: HeadSpec, side: number, gx: number, gy: number, wx: number) => {
-        out.arms.push({ ...armTo(who, pm(s[who]), hd, -side, { kind: "grip", x: gx, y: gy, size: hs, rot: 0, flip: side < 0 }, 46, -10, "front", [wx, gy], 0.04), rim: true });
+        const q = armTo(who, pm(s[who]), hd, -side, { kind: "grip", x: gx, y: gy, size: hs, rot: 0, flip: side < 0 }, 46, -10, "front", [wx, gy], 0.04);
+        const uchi = side * WATASU_UCHI * hd.w;
+        out.arms.push({ ...q, s: [q.s[0] + uchi, q.s[1]], e: [q.e[0] + uchi / 2, q.e[1]], cut: q.cut - WATASU_UCHI, rim: true });
       };
       give("a", out.a, 1, lx, gl[1] + 4, lx - hs * 0.1);
       give("c", out.c, -1, rx, gr[1] + 4, rx + hs * 0.1);
