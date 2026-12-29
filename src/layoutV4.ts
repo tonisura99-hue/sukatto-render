@@ -42,6 +42,7 @@ export type SceneIn = {
   haru?: boolean; // b の手が物に付く（miru）
   nagare?: boolean; // 見る場面（miru）：カメラが横へ回り込みながら寄る（下の MIRU_NAGARE）。2026-12-27 より前の表には無い＝前の回の絵は変わらない
   shizuka?: boolean; // 静かに見せる（miseru）＝突きつけない・のけぞらない・当たりの線なし
+  oku?: boolean; // 並ぶ人・物（prop）は a の奥に立つ（narabu）＝a を手前に重ねる。書かなければ prop が手前（となりの人の絵に、a の腕を描き足した物があるため）
   tomeru?: boolean; // 落とさずに止める（suteru）＝「捨てるわよ」とおどすだけの行。あとの行で、その物がまた出てくる時
   flip?: boolean; // 左右を入れ替える
   now?: boolean; // 1コマ目から物が見えている（動画の最初のショット。入りの動きを省く）

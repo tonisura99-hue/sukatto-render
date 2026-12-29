@@ -470,7 +470,7 @@ export const SceneV4: React.FC<{
       </>
     );
   } else if (scene.kind === "watasu") body = <>{armed("a")}{armed("c")}{daiNode}{prop}{hands(armsIn)}</>;
-  else body = <>{aNode}{prop}</>;
+  else body = scene.oku ? <>{prop}{aNode}</> : <>{aNode}{prop}</>; // narabu
   return (
     <Shade.Provider value={seg.bg === "abstract:lightning" ? RIM : SHADOW}>
       <AbsoluteFill style={{ transform: shx || shy ? `translate(${shx}px,${shy}px)` : undefined }}>{body}</AbsoluteFill>
