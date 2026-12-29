@@ -412,10 +412,12 @@ export const SceneV4: React.FC<{
       q.who === "b" ? BACK_CALM : SCENE_CALM, q.who === "a" ? p.aRecoil : 0, q.who === "b", noOver));
   }));
   const heldByA = scene.kind === "motsu";
+  // 指さしの線は、a の体の中に描く＝話す人の揺れ・傾きで手が動いても、いつも指の先から出る（外に描いていた時は、手と最大 50px ずれて指先に重なった）
+  const kataHit = scene.kind === "kata" && p.hitAt ? <HitLines hit={p.hit} at={p.hitAt} r={82} dir={p.hitDir} wide={0.4} /> : null;
   const aRig = (part?: "body" | "marks") => (aSlot && p.a ? clock(aSlot, `a-${scene.a}-${part ?? ""}`, (
     <Rig slot={aSlot} head={p.a} index={ia} talk={talkOf(aSlot.label)} flip={flip} CharImg={CharImg} view={view} recoil={p.aRecoil} noOver={noOver} part={part}
       meta={metaOf("a")} armSides={sidesOf("a")} daiY={p.daiY} cover={p.prop}
-      behind={scene.kind === "kata" && layer("a", "behind").length ? <>{arms(layer("a", "behind"))}{hands(layer("a", "behind"))}</> : heldByA ? arms(layer("a", "front"), "upper") : null}
+      behind={scene.kind === "kata" && layer("a", "behind").length ? <>{arms(layer("a", "behind"))}{hands(layer("a", "behind"))}{kataHit}</> : heldByA ? arms(layer("a", "front"), "upper") : null}
       front={heldByA && part !== "marks" ? <>{arms(layer("a", "front"), "fore")}{prop}{hands(layer("a", "front"))}</> : null} />
   )) : null);
   const cRig = (part?: "body" | "marks") => (cSlot && p.c ? clock(cSlot, `c-${scene.c}-${part ?? ""}`, (
@@ -434,17 +436,17 @@ export const SceneV4: React.FC<{
     </div>
   ) : null;
   // 台を叩いた時は、両手のそれぞれ外がわに小さく（人の体の上に線を引かない）
-  const hit = !p.hitAt ? null : scene.kind === "dai"
+  const hit = !p.hitAt || scene.kind === "kata" ? null : scene.kind === "dai"
     ? <>{p.arms.map((q, i) => <HitLines key={i} hit={p.hit} at={[q.hand.x, q.hand.y]} r={112} dir={q.side < 0 ? Math.PI : 0} />)}</>
     // 捨てた時は、ごみ箱の上の外がわだけ（a の服の上に線を引かない）
     : scene.kind === "suteru" ? <HitLines key="hit" hit={p.hit} at={p.hitAt} r={250} dir={flip ? -Math.PI * 0.68 : -Math.PI * 0.32} wide={0.55} />
-      : <HitLines key="hit" hit={p.hit} at={p.hitAt} r={scene.kind === "kata" ? 82 : 330} dir={scene.kind === "kata" ? (flip ? Math.PI : 0) : undefined}
+      : <HitLines key="hit" hit={p.hit} at={p.hitAt} r={330}
         noUp={scene.kind === "miseru" && !!scene.a} />;
   const daiNode = p.daiY !== undefined ? <Dai key="dai" y={p.daiY} /> : null;
 
   let body: React.ReactNode;
   if (scene.kind === "motsu") body = <>{aNode}{daiNode}</>;
-  else if (scene.kind === "kata") body = <>{aNode}{daiNode}{p.daiProp ? <PropImg p={p.daiProp} /> : null}{hit}{bNode}</>;
+  else if (scene.kind === "kata") body = <>{aNode}{daiNode}{p.daiProp ? <PropImg p={p.daiProp} /> : null}{bNode}</>;
   else if (scene.kind === "miseru") body = <>{aNode}{daiNode}{hit}{prop}{outArms(p.arms)}{hands(p.arms)}{bNode}</>;
   else if (scene.kind === "miru") body = <>{hit}{prop}{outArms(p.arms)}{hands(p.arms)}{bNode}</>;
   else if (scene.kind === "dai") {

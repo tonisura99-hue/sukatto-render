@@ -62,6 +62,7 @@ export type ScenePose = {
   aRecoil: number; // a がのけぞる量（0〜1）
   hit: number; // 叩いた・貼った・突きつけた瞬間からのコマ（-1＝まだ）
   hitAt?: Pt; // その場所
+  hitDir?: number; // 線を出す向き（ラジアン・指さしだけ＝指の向き）
   bTremble: number; // b の震え（px）
   focus: Pt; // カメラの寄りの中心
 };
@@ -114,7 +115,10 @@ const foldArm = (m: PersonMeta, hd: HeadSpec, side: number, hand: Hand, wrist: P
   const q = armTo("a", m, hd, side, hand, 0, 0, "behind", wrist); // 上腕は体の後ろに描く＝切り口も「後ろ」の決まりで
   return { ...q, layer: "front", e: [q.s[0] + side * hd.w * FOLD_EL[0], q.s[1] + hd.w * FOLD_EL[1]], fold: true };
 };
-const YUBI = { x: 780, y: 1062, rot: 104, bow: 40, sag: 10, wrist: 66 }; // 指さす手：位置・向き・ひじの張りと下がり・手首までの長さ
+// 指さす手：位置・向き・ひじの張りと下がり・手首までの長さ。向きは、手前の人の頭のてっぺんへ（ななめ下 42度）。
+// 　104（ほぼ真横）の時は、指の線が相手の頭の上を 130〜180px 通りすぎて「だれを指しているか」が弱かった（ep105〜ep109 の検品で続けて出た）。140 は手首が折れて見える
+const YUBI = { x: 794, y: 1030, rot: 132, bow: 40, sag: 10, wrist: 66 };
+const YUBI_DIR = ((YUBI.rot - 90) * Math.PI) / 180; // 指の線の向き（絵は指が真上を向いている）＝突く動き・当たりの線も、この向き
 // 指の先（絵 yubisashi2.png の実測：手の中心から、横に高さの 0.159・上に 0.475）。描画・門番・当たりの線が同じ点を使う
 export const yubiTip = (h: Hand): Pt => {
   const th = (h.rot * Math.PI) / 180, X = 0.159 * h.size * (h.flip ? -1 : 1), Y = -0.475 * h.size;
@@ -219,15 +223,16 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
       const inn = outBack(ramp(f, t0 - 3, t0 + 3));
       const jab = (k: number) => Math.max(0, Math.sin(Math.PI * ramp(f, t0 + k, t0 + k + 7)));
       const j = Math.max(jab(4), jab(14), jab(24));
-      const x = lerp(600, YUBI.x, inn) + j * 34;
-      const y = lerp(1400, YUBI.y, inn) + j * 20;
+      const x = lerp(600, YUBI.x, inn) + j * 39 * Math.cos(YUBI_DIR);
+      const y = lerp(1400, YUBI.y, inn) + j * 39 * Math.sin(YUBI_DIR);
       // 手の絵は人さし指が右の端。裏返してから回す＝人さし指がいちばん上に来る（裏返さないと、こぶしの下から指が出て「親指を下に向けた手」に見える＝No.5）
       const hand: Hand = { kind: "yubi", x, y, size: 232, rot: YUBI.rot, flip: true };
       const th = (YUBI.rot * Math.PI) / 180;
       out.arms.push(armTo("a", pm(s.a), a, 1, hand, YUBI.bow, YUBI.sag, "behind", [x - Math.sin(th) * YUBI.wrist, y + Math.cos(th) * YUBI.wrist]));
       if (f >= t0 + 7) out.hit = f - (t0 + 7);
       const tip = yubiTip({ ...hand, x: YUBI.x, y: YUBI.y });
-      out.hitAt = [tip[0] - 18, tip[1]]; // 指の先の少し手前＝線が指の先から広がる
+      out.hitAt = [tip[0] - 18 * Math.cos(YUBI_DIR), tip[1] - 18 * Math.sin(YUBI_DIR)]; // 指の先の少し手前＝線が指の先から広がる
+      out.hitDir = YUBI_DIR;
     }
     out.bTremble = s.yubi ? 3 : 0;
     out.focus = [470, 1090];
@@ -394,7 +399,7 @@ const mirror = (p: ScenePose, sum = W): ScenePose => {
   return {
     ...p, a: hd(p.a), b: hd(p.b), c: hd(p.c), prop: pr(p.prop), daiProp: pr(p.daiProp),
     arms: p.arms.map((m) => ({ ...m, side: -m.side, s: mx(m.s), e: mx(m.e), h: mx(m.h), hand: { ...m.hand, x: sum - m.hand.x, rot: -m.hand.rot, flip: !m.hand.flip } })),
-    bin: p.bin ? { ...p.bin, x: sum - p.bin.x } : undefined, hitAt: p.hitAt ? mx(p.hitAt) : undefined, focus: mx(p.focus), cuts: p.cuts?.map((c) => ({ ...c, side: -c.side })),
+    bin: p.bin ? { ...p.bin, x: sum - p.bin.x } : undefined, hitAt: p.hitAt ? mx(p.hitAt) : undefined, hitDir: p.hitDir === undefined ? undefined : Math.PI - p.hitDir, focus: mx(p.focus), cuts: p.cuts?.map((c) => ({ ...c, side: -c.side })),
   };
 };
 // 物の絵は裏返さないので、つかむ所だけ先に左右を入れ替えておく
