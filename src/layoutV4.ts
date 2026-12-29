@@ -122,6 +122,9 @@ export const yubiTip = (h: Hand): Pt => {
 // 元の絵の腕を、手の高さから下だけ消す（描き足した手の下に、もう1本の前腕が残る＝No.11）
 export type ArmCut = { who: ArmPose["who"]; side: number; cut: number };
 const MOTSU_DAI = 1700; // 物を両手で持つ人の手前の台（腕を描き足した体は、下が細い柱に見える＝No.1）
+// 物を両手で持つ、ひじで折った腕の、ひじの高さ。手の 140px 下だけで決めていた時は、小さい物・高く持つ物で、ひじの丸い端が画面の中に出て、そでがちぎれて見えた
+//   （ep107・ep109 の制作が、物の大きさや台で1つずつよけていた）→ いつも画面の外（台があれば台の後ろ）まで下げる。はしが見えない線＝画面の下 1920 −腕の太さの半分 48 ＋弾みの分 40
+const HIJI_Y = 1912;
 const MIRU_TOP = 768; // 壁の物の上の端（寄りきっても字幕の下に収まる高さ）
 // 見る場面（miru）の、カメラの回り込み（1コマの px と、行き着く所）。壁と物はいっしょに・手前の後ろ姿は速く、同じ向きへ流す＝見ている物が、だんだんよく見える
 //   前は、壁が止まったまま寄るだけ＝顔の写らないカットの中で動きがいちばん小さく（2.1〜3.5・線 3.6）、ep103 は採点の N9 を割って本番を焼き直した
@@ -193,8 +196,8 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
         const hand: Hand = { kind: "grip", x: gx, y: gy, size: hs, rot: 0, flip: side > 0 };
         // 手首は手の絵の中へ（外だと、そで口の角や肌色の玉が手の外に出る＝No.12・No.19）
         if (s.prop.ue) out.arms.push(foldArm(pm(s.a), a, side, hand, [gx + side * hs * 0.1, gy + 14]));
-        else if (wide) out.arms.push({ ...foldArm(pm(s.a), a, side, hand, [gx + side * hs * 0.08, gy + 14]), e: [gx + side * hs * 0.14, gy + a.w * 0.25] });
-        else out.arms.push(armTo("a", pm(s.a), a, side, hand, 10, 20, "front", [gx + side * hs * 0.06, gy + 4]));
+        else if (wide) out.arms.push({ ...foldArm(pm(s.a), a, side, hand, [gx + side * hs * 0.08, gy + 14]), e: [gx + side * hs * 0.14, Math.max(gy + a.w * 0.25, s.dai ? MOTSU_DAI : HIJI_Y)] });
+        else out.arms.push(armTo("a", pm(s.a), a, side, hand, 10, 20, "front", [gx + side * hs * 0.06, gy - 12])); // +4 では、そでのふちの線が手の下に 10px のぞいた（ふちの線のある服・ep109 L14）
       }
       if (s.t !== undefined && f >= s.t) out.hit = f - s.t;
     }
