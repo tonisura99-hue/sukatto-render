@@ -643,6 +643,37 @@ const FuruV3: React.FC<{ kind: FuruKind; mae?: boolean; w?: number; h?: number }
   );
 };
 
+// ---------- ただよう煙（場面の表の "fx"："kemuri"＝濃い・"kemuri_deru"＝出はじめ・"kemuri_usui"＝うすい） ----------
+//   背景に描いた煙は、動画では止まって見える（雨と同じ）。奥（人の後ろ・画面いっぱい）と手前（mae＝左右の下のすみだけ＝顔・手・物にかけない）の2枚で、
+//   白い玉が、ふくらみながらゆっくり上へ流れて消える。玉の出はじめと消えぎわは、すき通っている＝ちらつかない
+type KemuriKind = "kemuri" | "kemuri_deru" | "kemuri_usui";
+const isKemuri = (k?: string): k is KemuriKind => k === "kemuri" || k === "kemuri_deru" || k === "kemuri_usui";
+const KemuriV3: React.FC<{ kind: KemuriKind; mae?: boolean }> = ({ kind, mae }) => {
+  const frame = useCurrentFrame();
+  const usui = kind === "kemuri_usui", deru = kind === "kemuri_deru";
+  const n = mae ? (usui ? 6 : 14) : usui ? 11 : 32;
+  const made = (from: number, len: number) => (deru ? Math.min(1, Math.max(0, (frame - from) / len)) : 1); // 出はじめ＝下からふえる
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      {!mae ? <AbsoluteFill style={{ background: "#eef1f6", opacity: (usui ? 0.2 : 0.62) * made(8, 40) }} /> : null}
+      {Array.from({ length: n }, (_, i) => {
+        const r = (s: string) => random(`kemuri-${mae ? "m" : "o"}-${i}-${s}`);
+        const life = 80 + r("life") * 56, t = frame + r("t") * life, mawari = Math.floor(t / life), p = t / life - mawari; // p＝1つの玉の、出てから消えるまで 0→1
+        const rr = (s: string) => r(`${s}${mawari}`);
+        const e = made(i * (mae ? 3 : 1.4), 14);
+        const size = (mae ? 360 : 440) + rr("s") * (mae ? 200 : 360);
+        const x = mae ? (i % 2 ? W : 0) + (rr("x") - 0.5) * 420 : rr("x") * (W + 160) - 80 + (rr("d") - 0.5) * 240 * p;
+        const y = (mae ? 1760 + rr("y") * 260 - 110 * p : 560 + rr("y") * 1380 - 260 * p) + (1 - e) * 420;
+        return <div key={i} style={{
+          position: "absolute", left: x - size / 2, top: y - size / 2, width: size, height: size, borderRadius: "50%",
+          transform: `scale(${0.7 + 0.5 * p})`, opacity: Math.sin(Math.PI * p) * (mae ? 0.85 : 0.95) * (usui ? 0.6 : 1) * e,
+          background: "radial-gradient(circle at 45% 40%, rgba(255,255,255,0.98) 0%, rgba(250,251,253,0.95) 26%, rgba(232,237,244,0.8) 42%, rgba(218,225,235,0.42) 54%, rgba(218,225,235,0.12) 63%, rgba(218,225,235,0) 70%)",
+        }} />;
+      })}
+    </AbsoluteFill>
+  );
+};
+
 // ---------- P5 小物の寄り（動き続ける） ----------
 const star4 = (cx: number, cy: number, r: number) => {
   const q = r * 0.22;
@@ -794,7 +825,7 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
           </AbsoluteFill>
           {/* 端の暗がり。四方へ 40px 広く塗る（揺れで画面が少し縮んだコマに、端に明るい線が出た＝ep100 の検品 No.20）。中心と半径は px＝濃さは前と同じ */}
           {dof ? <div style={{ position: "absolute", left: -40, top: -40, width: W + 80, height: H + 80, background: `radial-gradient(${(W / 2) * Math.SQRT2}px ${H * 0.56 * Math.SQRT2}px at ${W / 2 + 40}px ${H * 0.56 + 40}px, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%)` }} /> : null}
-          {isFuru(seg.fx) && sk !== "insert" ? <FuruV3 kind={seg.fx} /> : null}
+          {isFuru(seg.fx) && sk !== "insert" ? <FuruV3 kind={seg.fx} /> : isKemuri(seg.fx) ? <KemuriV3 kind={seg.fx} /> : null}
           {sk === "closeup" && chars[0]
             ? withClock(chars[0], `cl-${chars[0].label}`,
               <ShortCloseupV3 slot={chars[0]} view={camView} talk={talkOf(chars[0].label)} mood={mood} />)
@@ -820,7 +851,8 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
           {sk === "ots" && pulled ? <ShortOccluder slot={pulled} /> : null}
           {sk === "anchor" && pulled ? <ShortAnchor slot={pulled} /> : null}
           {seg.tint && seg.tint !== "daze" ? <AbsoluteFill style={TINT_STYLE[seg.tint]} /> : null}
-          {isFuru(seg.fx) ? (sk !== "insert" ? <FuruV3 kind={seg.fx} mae /> : null) : seg.fx && seg.fx !== "speedlines" ? <ParticleOverlay kind={seg.fx} /> : null}
+          {isFuru(seg.fx) ? (sk !== "insert" ? <FuruV3 kind={seg.fx} mae /> : null) : isKemuri(seg.fx) ? <KemuriV3 kind={seg.fx} mae />
+            : seg.fx && seg.fx !== "speedlines" ? <ParticleOverlay kind={seg.fx} /> : null}
         </AbsoluteFill>
       </AbsoluteFill>
       {blackN > 0 && frame < blackN ? <AbsoluteFill style={{ background: "#000" }} /> : null}

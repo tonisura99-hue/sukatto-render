@@ -313,6 +313,8 @@ export const SUB_FILL: Record<string, string> = {
   // 子ども（娘）＝橙（⑪ ep074 で初めて kodomo の話者が出た。無いと narration の青紫になり male の青と紛れた）。
   // 青の male・桃紫の narration_f・緑の ally と色相を離す（青と橙は色覚の型によらず分かれやすい組）
   kodomo: "#f26b00",
+  // 母（味方の色 ally をほかの人が使う回のための、2つ目の味方）＝青緑。上の7色から、ふつうの見え方でも、赤と緑を見分けにくい2つの型でも、いちばん離れる色を計算で選んだ（白との比 4.8）
+  haha: "#007e8c",
 };
 const ShortSubV2: React.FC<{ text: string; punch?: boolean; speaker?: string; emph?: boolean; near?: "l" | "r" }> = ({
   text, punch, speaker, emph, near,

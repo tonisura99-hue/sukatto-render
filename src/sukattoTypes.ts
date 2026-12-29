@@ -104,8 +104,8 @@ export type Cut = {
   otext?: { text: string; x?: number; y?: number; rot?: number };
   /** LINE風トーク画面の全画面再現。競合の分析2026-07-13 */
   phone?: { title?: string; msgs: { side: "l" | "r"; text: string }[] };
-  /** 全画面パーティクル散布: sparkle=キラキラ/flower=花(照れ)/zzz=眠り/speedlines=スピード線(動き・アクション)/ame=降る雨・yuki=降る雪（縦型 v3・v4 だけ） */
-  fx?: "sparkle" | "flower" | "zzz" | "speedlines" | "ame" | "yuki";
+  /** 全画面パーティクル散布: sparkle=キラキラ/flower=花(照れ)/zzz=眠り/speedlines=スピード線(動き・アクション)/ame=降る雨・yuki=降る雪・kemuri=ただよう煙（deru=出はじめ・usui=うすい）（縦型 v3・v4 だけ） */
+  fx?: "sparkle" | "flower" | "zzz" | "speedlines" | "ame" | "yuki" | "kemuri" | "kemuri_deru" | "kemuri_usui";
   /** 決めフラッシュ: カット頭で画面が一瞬光る（山場の強調）。漫画風の演出2026-07-21 */
   flash?: boolean;
   /** サブお題可変バー: このカット以降のバナーquipを差し替える（""で非表示）。競合の分析2026-07-14 */
