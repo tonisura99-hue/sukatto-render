@@ -71,7 +71,8 @@ import {
   mouthBox3, mouthOpen3, actPose3, ACT_HAND, ACT_C,
   charMotion3, insertBox3, insertDamp3, TALK_HZ3 as TALK_HZ, TALK_AMP3 as TALK_AMP, TREMBLE3, MOUTH_PAD3, MOUTH_SOLID3, INSERT_H3, INSERT_CY3,
 } from "./layoutV3";
-import type { Layout3, MouthAlt, ActKind, MoodKind } from "./layoutV3";
+import { kubiAtama, kubiF, kubiMove } from "./layoutV3";
+import type { Layout3, MouthAlt, ActKind, MoodKind, Kubi } from "./layoutV3";
 import { SceneDefs, SceneV4 } from "./SceneV4"; // 改善②：場面を組む（shot.scene がある時だけ）
 import { komaAt, MIRU_NAGARE, miruKabe, sceneFocus } from "./layoutV4";
 import type { SceneIn } from "./layoutV4";
@@ -83,7 +84,7 @@ export type CutV3 = Cut & { talker?: string; lead?: string; impact?: boolean };
 //   shot.act＝動作の寄り（小物の寄りに手が入る）／shot.mood＝状態の背景／char.mouth＝口の開け閉めに重ねる別の表情の口
 export type ShotV3 = ShotV2 & { act?: { kind: ActKind; hand: string }; mood?: MoodKind; scene?: SceneIn };
 // sode＝腕と胴の境の線を足す人（元の絵に線が無い人の、顔の寄り。y＝肩の高さ・l／r＝左右の境（頭の中心から・頭の幅の倍）・c＝線の色。tools/scene_v4.py が書く）
-type CharV3 = ShotChar & { mouth?: MouthAlt; sode?: { y: number; l: number; r: number; c: string } };
+type CharV3 = ShotChar & { mouth?: MouthAlt; sode?: { y: number; l: number; r: number; c: string }; kubi?: Kubi };
 // 場面（SceneV4.tsx の SodeLines）と同じ線。寄りでは手首が画面の下に出る＝体の下の端まで引く
 const SodeKao: React.FC<{ s: { y: number; l: number; r: number; c: string }; L: Layout3; flip?: boolean }> = ({ s, L, flip }) => (
   <svg width={L.w} height={L.h} style={{ position: "absolute", left: 0, top: 0, overflow: "visible", filter: "url(#v4-paper)" }}>
@@ -178,6 +179,30 @@ const MoodTintDefs: React.FC<{ id: string; kind: MoodKind; L: Layout3 }> = ({ id
     </svg>
   );
 };
+// ---------- 首の動き（場面の印 "kubi"："tate"＝うなずく・"yoko"＝首を横にふる） ----------
+//   頭（あごより上）は形のまま動かし、あごから肩までの帯だけを横じまに分けて、布のように伸び縮みさせてつなぐ＝長い髪でも切れ目が出ない。腕・手・持つ物は動かさない。動きの計算は layoutV3.ts の kubiMove
+const KUBI_OBI = 14; // 帯の横じまの本数
+const KubiWarp: React.FC<{ kubi: Kubi; L: Layout3; f: number; children: React.ReactNode }> = ({ kubi, L, f, children }) => {
+  const { v, dx, dy } = kubiMove(kubi, L.headPx, f), hp = L.headPx, tate = kubi.k !== "yoko";
+  const ya = L.hy + kubi.y0 * hp, yb = L.hy + kubi.y1 * hp;
+  const sq = 1 - (kubi.k === "rei" ? 0.09 : 0.045) * Math.abs(v); // 頭のちぢみ（うなずく・頭を下げる＝たて・横にふる＝よこ）
+  const w = (y: number) => { const u = Math.min(1, Math.max(0, (y - ya) / (yb - ya))); return 1 - u * u * (3 - 2 * u); }; // 頭 1 → 肩 0
+  // 横じま1本（y0〜y1）。上のはしと下のはしの動きを合わせるので、となりとつながる。下へ、焼いた絵で 2px 重ねて、すき間の線を出さない（ちぢんだ横じま d＝たての倍率 は、その分だけ長く重ねる）
+  const obi = (key: string, y0: number, y1: number, m: string, d = 1) => (
+    <div key={key} style={{ position: "absolute", left: -L.w, top: y0, width: L.w * 3, height: y1 - y0 + 2 / d, overflow: "hidden", transformOrigin: "0 0", transform: m }}>
+      <div style={{ position: "absolute", left: L.w, top: -y0, width: L.w, height: L.h }}>{children}</div>
+    </div>
+  );
+  const cx = L.w + L.hx, out = [obi("karada", yb, L.h, "none")];
+  for (let i = KUBI_OBI - 1; i >= 0; i--) {
+    const y0 = ya + ((yb - ya) * i) / KUBI_OBI, y1 = ya + ((yb - ya) * (i + 1)) / KUBI_OBI, w0 = w(y0), w1 = w(y1), h = y1 - y0;
+    const a = tate ? 1 : 1 - (1 - sq) * ((w0 + w1) / 2), d = Math.max(0.1, 1 + (dy * (w1 - w0)) / h);
+    out.push(obi(`o${i}`, y0, y1, `matrix(${a},0,${(dx * (w1 - w0)) / h},${d},${dx * w0 + (1 - a) * cx},${dy * w0})`, d));
+  }
+  const y0 = -0.5 * hp;
+  out.push(obi("atama", y0, ya, tate ? `matrix(1,0,0,${sq},0,${(ya - y0) * (1 - sq) + dy})` : `matrix(${sq},0,0,1,${(1 - sq) * cx + dx},0)`));
+  return <>{out}</>;
+};
 const CharImg3: React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: () => void; mood?: MoodKind; mouthOn?: boolean; plain?: boolean }> = ({
   slot, L, src, onError, mood, mouthOn, plain,
 }) => {
@@ -190,13 +215,9 @@ const CharImg3: React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: ()
   const alt = (slot as CharV3).mouth;
   const mb = alt && mouthOn ? mouthBox3(L, alt, slot.flip) : null;
   const pad = MOUTH_PAD3; // 口のだ円の外に、ぼかしの分
-  return (
-    <div style={{
-      position: "absolute", left: 0, top: 0, width: L.w, height: on ? L.stripTop + L.stripH + L.ext : L.h,
-      filter: plain ? undefined : charFilterV2(slot), // plain＝場面を組むショット（白フチも影も付けない。影は組の側で1回）
-    }}>
-      {mood ? <MoodTintDefs id={`v3mt${uid}`} kind={mood} L={L} /> : null}
-      <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: L.h, filter: mood ? `url(#v3mt${uid})` : undefined }}>
+  const kubi = (slot as CharV3).kubi, f = kubiF(slot, useCurrentFrame());
+  const e = (
+    <>
         <Img src={staticFile(src)} onError={onError} style={img} />
         {mb && alt ? (
           // P8 口の開け閉め：別の表情の口のまわり（だ円・端はぼかす）を、頭の位置を合わせて重ねる
@@ -213,6 +234,16 @@ const CharImg3: React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: ()
             }} />
           </div>
         ) : null}
+    </>
+  );
+  return (
+    <div style={{
+      position: "absolute", left: 0, top: 0, width: L.w, height: on ? L.stripTop + L.stripH + L.ext : L.h,
+      filter: plain ? undefined : charFilterV2(slot), // plain＝場面を組むショット（白フチも影も付けない。影は組の側で1回）
+    }}>
+      {mood ? <MoodTintDefs id={`v3mt${uid}`} kind={mood} L={L} /> : null}
+      <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: L.h, filter: mood ? `url(#v3mt${uid})` : undefined }}>
+        {kubi ? <KubiWarp kubi={kubi} L={L} f={f}>{e}</KubiWarp> : e}
       </div>
       {on ? (
         // 段②（粗3 の直し）：伸ばした帯の外側の箱に、紙の粒のフィルタ（伸ばす前の座標で掛ける＝粒が縦に伸びない）
@@ -260,7 +291,7 @@ const ShortCharV3: React.FC<{ slot: ShotChar; L: Layout3; index: number; view?: 
       {src ? <CharImg3 slot={slot} L={L} src={src} onError={onError} mood={mood} mouthOn={mouthOn} /> : null}
       {src && (slot as CharV3).sode ? <SodeKao s={(slot as CharV3).sode!} L={L} flip={slot.flip} /> : null}
       {slot.marks?.length ? (
-        <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={markView(view, L.left, L.top, slot)} />
+        <MarksV2 marks={slot.marks} mt0={slot.mt0} {...kubiAtama(slot, L, frame)} headPx={L.headPx} view={markView(view, L.left, L.top, slot)} />
       ) : null}
       {slot.thought ? (
         <div style={{ position: "absolute", left: L.hx - L.headPx * 0.62, top: L.hy - L.headPx * 0.55 }}>
@@ -294,7 +325,7 @@ const ShortCloseupV3: React.FC<{ slot: ShotChar; view?: CamView; talk: number; m
         <CharImg3 slot={slot} L={L} src={src} onError={onError} mood={mood}
           mouthOn={!!(slot as CharV3).mouth && talk === 2 && mouthOpen3(frame, 0) === (slot as CharV3).mouth!.open} />
         {slot.marks?.length ? (
-          <MarksV2 marks={slot.marks} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx}
+          <MarksV2 marks={slot.marks} mt0={slot.mt0} {...kubiAtama(slot, L, frame)} headPx={L.headPx}
             view={markView(view ? { ...view, big: true } : undefined, L.left, L.top)} />
         ) : null}
       </div>

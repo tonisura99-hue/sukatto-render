@@ -316,6 +316,35 @@ export const FACE3 = {
   brow: -0.16, mouth: 0.48, eyeL: -0.38, eyeR: 0.32, eyeBot: 0.14, mouthTop: 0.24, mouthHalf: 0.17, skinCy: 0.12, skinW: 0.72,
 };
 export const BUTTON_X = 940; // YouTube の右のボタンの列
+
+// ---------- 首の動き（場面の印 "kubi"："tate"＝うなずく・"yoko"＝首を横にふる・"rei"＝ゆっくり頭を下げて、下げたまま） ----------
+//   y0＝あご・y1＝肩（頭の中心から下へ・頭の幅の倍。tools/scene_v4.py が、人の台帳から書く）。描く側は ShortV3.tsx の KubiWarp
+export type Kubi = { k: "tate" | "yoko" | "rei"; y0: number; y1: number };
+type KubiSlot = { kubi?: Kubi; t0?: number };
+const kubiAt = (k: Kubi["k"], f: number): number => {
+  const t = f - 5; // 入ってくる動きと重ねない
+  if (t <= 0) return 0;
+  if (k === "rei") { const u = Math.min(1, t / 12); return u * u * (3 - 2 * u); }
+  if (k === "tate") { // うん・うん（2回目は少し小さく）→ ひと休み → くり返す
+    const u = t % 40;
+    return u < 26 ? ((1 - Math.cos((u / 13) * Math.PI * 2)) / 2) * (u < 13 ? 1 : 0.8) : 0;
+  }
+  const u = t % 46; // いや・いや → ひと休み → くり返す
+  return u < 36 ? Math.sin((u / 18) * Math.PI * 2) * (u < 18 ? 1 : 0.85) : 0;
+};
+// 頭の動き。大きさは、あごから肩までがせまい人（首の短い絵）では小さく＝つなぐ帯が折れ返らない（いちばん急な所でも、元の1割はのこる）・服の前が折れて見えない
+export const kubiMove = (kubi: Kubi, headPx: number, f: number): { v: number; dx: number; dy: number } => {
+  const v = kubiAt(kubi.k, f), haba = Math.min(0.09, 0.6 * (kubi.y1 - kubi.y0)) * headPx;
+  return kubi.k === "yoko" ? { v, dx: v * haba, dy: 0 } : { v, dx: 0, dy: v * haba };
+};
+// 場面の頭からのコマ（前の場面から続く人は、人の時計が先へ進んでいる）
+export const kubiF = (slot: object, frame: number): number => frame + Math.min(0, Math.round((slot as KubiSlot).t0 ?? 0));
+// 気持ちの印（汗・怒り）を付ける頭の中心＝首の動きについて行く
+export const kubiAtama = (slot: object, L: Layout3, frame: number): { hx: number; hy: number } => {
+  const kubi = (slot as KubiSlot).kubi;
+  const m = kubi ? kubiMove(kubi, L.headPx, kubiF(slot, frame)) : { dx: 0, dy: 0 };
+  return { hx: L.hx + m.dx, hy: L.hy + m.dy };
+};
 export const SUB_GAP = 20; // 目・口は字幕の下端よりこれ以上、下
 
 // ---------- 段② P8 口の開け閉め（同じ人の別の表情の口を、頭の位置を合わせて重ねる） ----------

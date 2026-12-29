@@ -7,7 +7,7 @@ import { W, H } from "./layoutV2";
 import type { Pt } from "./layoutV2";
 import { MarksV2, markView, useCharSrc } from "./ShortV2";
 import type { CamView } from "./ShortV2";
-import { SLIDE3, box3, charMotion3, mouthOpen3 } from "./layoutV3";
+import { SLIDE3, box3, charMotion3, kubiAtama, mouthOpen3 } from "./layoutV3";
 import type { Layout3 } from "./layoutV3";
 import { BACK_CALM, EXT_MAX4, PHOTO_PAD, SCENE_CALM, SCENE_MARK, TE_K, TE_MAX, TE_MIN, TE_Y, cutX, komaAt, sceneShake, scenePose } from "./layoutV4";
 import type { ArmPose, Hand, HeadSpec, PersonMeta, PropPose, SceneIn, ScenePose } from "./layoutV4";
@@ -22,7 +22,7 @@ const RIM_MARK = "drop-shadow(0 0 3px rgba(255,240,236,0.95))"; // 気持ちの�
 const Shade = React.createContext(SHADOW);
 // 包むのは稲妻の場面だけ（いつも包むと、ほかの場面の紙や印のふちのにじみまで少し変わる＝検品の「変わった絵」が増える）
 const Marks: React.FC<{ slot: ShotChar; L: Layout3; view: React.ComponentProps<typeof MarksV2>["view"]; rim: boolean }> = ({ slot, L, view, rim }) => {
-  const marks = <MarksV2 marks={slot.marks ?? []} mt0={slot.mt0} hx={L.hx} hy={L.hy} headPx={L.headPx} view={view} />;
+  const marks = <MarksV2 marks={slot.marks ?? []} mt0={slot.mt0} {...kubiAtama(slot, L, useCurrentFrame())} headPx={L.headPx} view={view} />;
   return rim ? <div style={{ position: "absolute", left: 0, top: 0, width: L.w, height: L.h, filter: RIM_MARK }}>{marks}</div> : marks;
 };
 
