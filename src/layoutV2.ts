@@ -312,6 +312,11 @@ export const evalCam = (c: CamV2, st0: CamSt, t: number, span: number, P: Pt, he
       const a = c.amount ?? D.push;
       return place(st0.s * (1 + a * (span > 0 ? clamp01(t / span) : 0)), P, Q0);
     }
+    case "pull": {
+      // push の逆：寄った所から、ショットの長さで等速に引く（走り去る車・出ていく人。push だと、遠ざかる物が大きくなって「近づく」に見えた＝ep110 L22）
+      const a = c.amount ?? D.push;
+      return place(st0.s * (1 + a * (1 - (span > 0 ? clamp01(t / span) : 1))), P, Q0);
+    }
     case "rush": {
       // 一気に等速で寄って止まる（B-09a）
       const a = c.amount ?? D.rush;

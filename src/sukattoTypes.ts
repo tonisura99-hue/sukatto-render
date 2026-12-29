@@ -104,8 +104,8 @@ export type Cut = {
   otext?: { text: string; x?: number; y?: number; rot?: number };
   /** LINE風トーク画面の全画面再現。競合の分析2026-07-13 */
   phone?: { title?: string; msgs: { side: "l" | "r"; text: string }[] };
-  /** 全画面パーティクル散布: sparkle=キラキラ/flower=花(照れ)/zzz=眠り/speedlines=スピード線(動き・アクション) */
-  fx?: "sparkle" | "flower" | "zzz" | "speedlines";
+  /** 全画面パーティクル散布: sparkle=キラキラ/flower=花(照れ)/zzz=眠り/speedlines=スピード線(動き・アクション)/ame=降る雨・yuki=降る雪（縦型 v3・v4 だけ） */
+  fx?: "sparkle" | "flower" | "zzz" | "speedlines" | "ame" | "yuki";
   /** 決めフラッシュ: カット頭で画面が一瞬光る（山場の強調）。漫画風の演出2026-07-21 */
   flash?: boolean;
   /** サブお題可変バー: このカット以降のバナーquipを差し替える（""で非表示）。競合の分析2026-07-14 */
@@ -122,7 +122,7 @@ export type Cut = {
 /** カメラ（土台2・設計書 §2-2）。f＝ショットの頭からのコマ。to＝配役名（顔の台帳の頭）か世界の座標 [x, y]（画面＝0〜1） */
 export type CamV2 = {
   f: number;
-  kind: "push" | "rush" | "settle" | "crash" | "pullout" | "steps" | "hold";
+  kind: "push" | "pull" | "rush" | "settle" | "crash" | "pullout" | "steps" | "hold";
   to?: string | [number, number];
   amount?: number;
   sec?: number;

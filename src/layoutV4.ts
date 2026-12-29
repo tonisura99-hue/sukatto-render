@@ -28,6 +28,14 @@ export type PersonMeta = {
 export type SceneProp = {
   img: string; ar: number; k?: number; ue?: boolean; rot?: number; tate?: boolean; photo?: boolean; gl?: number; gr?: number; hl?: Pt; hr?: Pt;
   card?: boolean; // 四角い紙・札（tools/scene_v4.py が絵から測る）
+  koma?: string[]; loop?: boolean; // 続きの絵（<名前>_koma2.png〜）＝はねる水・落ちる紙のように、物そのものが動く。loop＝くり返す（無ければ、最後の絵で止まる）
+};
+/** 続きの絵がある物の、いまの1枚。はじめの3コマは入りの動きなので1枚目のまま・1枚を4コマ（0.13秒）ずつ */
+export const KOMA_F = 4;
+export const komaAt = (q: { img: string; koma?: string[]; loop?: boolean }, frame: number): string => {
+  if (!q.koma?.length) return q.img;
+  const n = q.koma.length + 1, i = Math.floor(Math.max(0, frame - 3) / KOMA_F), j = q.loop ? i % n : Math.min(n - 1, i);
+  return j ? q.koma[j - 1] : q.img;
 };
 export type SceneIn = {
   kind: SceneKind;
@@ -41,7 +49,7 @@ export type SceneIn = {
   tataku?: boolean; // a が台を叩く（dai）
   haru?: boolean; // b の手が物に付く（miru）
   nagare?: boolean; // 見る場面（miru）：カメラが横へ回り込みながら寄る（下の MIRU_NAGARE）。2026-12-27 より前の表には無い＝前の回の絵は変わらない
-  shizuka?: boolean; // 静かに見せる（miseru）＝突きつけない・のけぞらない・当たりの線なし
+  shizuka?: boolean; // 静かに見せる（miseru・miru）＝突きつけない・のけぞらない・当たりの線なし
   oku?: boolean; // 並ぶ人・物（prop）は a の奥に立つ（narabu）＝a を手前に重ねる。書かなければ prop が手前（となりの人の絵に、a の腕を描き足した物があるため）
   tomeru?: boolean; // 落とさずに止める（suteru）＝「捨てるわよ」とおどすだけの行。あとの行で、その物がまた出てくる時
   flip?: boolean; // 左右を入れ替える
@@ -54,7 +62,7 @@ export type SceneIn = {
 export type HeadSpec = { x: number; y: number; w: number };
 export type Hand = { kind: "grip" | "yubi" | "none"; x: number; y: number; size: number; rot: number; flip: boolean };
 export type ArmPose = { who: "a" | "b" | "c"; side: number; s: Pt; e: Pt; h: Pt; w: number; hand: Hand; layer: "behind" | "front" | "over"; cut: number; fold?: boolean; rim?: boolean }; // cut＝元の腕を切る横の線（頭の中心から・頭の幅の倍）。fold＝ひじで折りたたんだ腕（e がひじの点そのもの）。rim＝自分の体の前に重ねる腕（同じ色の体に溶けないように、ふちの線を付ける）
-export type PropPose = { img: string; x: number; y: number; w: number; h: number; rot: number; sc: number; lay?: number; photo?: boolean; card?: boolean };
+export type PropPose = { img: string; x: number; y: number; w: number; h: number; rot: number; sc: number; lay?: number; photo?: boolean; card?: boolean; koma?: string[]; loop?: boolean };
 export type ScenePose = {
   a?: HeadSpec; b?: HeadSpec; c?: HeadSpec;
   prop?: PropPose; daiProp?: PropPose; arms: ArmPose[]; cuts?: ArmCut[];
@@ -81,6 +89,7 @@ const easeIn = (t: number) => clamp01(t) ** 2;
 export const SCENE_MARK = 120;
 export const PHOTO_PAD = 26; // 写真の白いふち（px）
 export const DAI_TOP = 190; // 台の天面の奥ゆき（px。tools/scene_parts.py の dai と同じ絵）
+export const NARABU_DAI = 1640; // 並ぶ場面（narabu）の台の天面の y
 export const LAY_DEG = 54; // 台に寝かせた物の傾き
 export const LAY_H = Math.cos((LAY_DEG * Math.PI) / 180); // 寝かせると高さがこの割合に見える
 const fit = (p: SceneProp, mw: number, mh: number) => {
@@ -161,7 +170,7 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
   const pm = (k?: string) => (k && s.people[k]) || NONE;
   const out: ScenePose = { arms: [], aRecoil: 0, hit: -1, bTremble: 0, focus: [W / 2, 1180] };
   const place = (p: SceneProp, w: number, h: number, x: number, y: number, rot = 0, sc = 1): PropPose =>
-    ({ img: p.img, x, y, w, h, rot: rot + (p.rot ?? 0), sc, photo: p.photo, card: p.card });
+    ({ img: p.img, x, y, w, h, rot: rot + (p.rot ?? 0), sc, photo: p.photo, card: p.card, ...(p.koma ? { koma: p.koma, loop: p.loop } : {}) });
   // 台の上に置く：寝かせた物は天面の真ん中・立てる物は天面の奥寄りに足を付ける
   const onDai = (p: SceneProp, w: number, h: number, x: number, dy: number, up = 0, rot = 0): PropPose =>
     p.tate ? place(p, w, h, x, dy + DAI_TOP * 0.45 - h / 2 - up, rot)
@@ -273,10 +282,10 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
     out.b = { x: 240 + hito, y: 1430, w: 540 };
     if (s.prop) {
       const b = fit(s.prop, 620, 740);
-      const slap = outBack(ramp(fi, 0, 5));
+      const slap = s.shizuka ? 1 : outBack(ramp(fi, 0, 5)); // 静かに見る（shizuka）＝貼り付く動きと、当たりの黄色い線を出さない（「しーん」の場面に合わなかった＝ep110）
       const px = 660 + kabe;
       out.prop = place(s.prop, b.w, b.h, px, MIRU_TOP + b.h / 2, lerp(-9, 0, slap), lerp(1.35, 1, slap));
-      if (f >= 4) {
+      if (f >= 4 && !s.shizuka) {
         out.hit = f - 4;
         out.hitAt = [px, MIRU_TOP + b.h / 2];
       }
@@ -379,12 +388,15 @@ const pose0 = (s: SceneIn, f0: number, dur: number): ScenePose => {
     out.focus = [W / 2, 1140];
   } else {
     // narabu：a と、全身の物（着た人・家など）が並ぶ
-    out.a = { x: 318, y: 1175, w: 560 }; // 手前に大きく＝手の無いそでが下まで伸びる所を短く（No.8）
+    //   dai＝手前に台。足もとが台にかくれるので、全身の人を大きくして、となりの人と頭の大きさをそろえられる（ep109 の、おまわりさんと世話役）
+    out.a = s.dai ? { x: 300, y: 1040, w: 500 } : { x: 318, y: 1175, w: 560 }; // 手前に大きく＝手の無いそでが下まで伸びる所を短く（No.8）
+    if (s.dai) out.daiY = NARABU_DAI;
     if (s.prop) {
-      const b = fit(s.prop, 470, 960);
+      const b = s.dai ? fit(s.prop, 580, 1500) : fit(s.prop, 470, 960);
       const inn = outBack(ramp(fi, 1, 8));
       const hop = -Math.abs(Math.sin((f * Math.PI * 1.6) / 30)) * 16;
-      out.prop = place(s.prop, b.w, b.h, 780, 1862 - b.h / 2 + (1 - inn) * 700 + hop, Math.sin(f / 7) * 1.6);
+      const cy = s.dai ? 780 + b.h / 2 : 1862 - b.h / 2; // 台がある時は、頭の上を a とそろえる
+      out.prop = place(s.prop, b.w, b.h, 780, cy + (1 - inn) * 700 + hop, Math.sin(f / 7) * 1.6);
     }
     out.focus = [560, 1200];
   }

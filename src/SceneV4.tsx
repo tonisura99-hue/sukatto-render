@@ -9,7 +9,7 @@ import { MarksV2, markView, useCharSrc } from "./ShortV2";
 import type { CamView } from "./ShortV2";
 import { SLIDE3, box3, charMotion3, mouthOpen3 } from "./layoutV3";
 import type { Layout3 } from "./layoutV3";
-import { BACK_CALM, EXT_MAX4, PHOTO_PAD, SCENE_CALM, SCENE_MARK, TE_K, TE_MAX, TE_MIN, TE_Y, cutX, sceneShake, scenePose } from "./layoutV4";
+import { BACK_CALM, EXT_MAX4, PHOTO_PAD, SCENE_CALM, SCENE_MARK, TE_K, TE_MAX, TE_MIN, TE_Y, cutX, komaAt, sceneShake, scenePose } from "./layoutV4";
 import type { ArmPose, Hand, HeadSpec, PersonMeta, PropPose, SceneIn, ScenePose } from "./layoutV4";
 
 type CharImg = React.FC<{ slot: ShotChar; L: Layout3; src: string; onError?: () => void; mouthOn?: boolean; plain?: boolean }>;
@@ -373,7 +373,10 @@ export const SceneV4: React.FC<{
 }> = ({ scene, seg, dur, talkOf, view, CharImg }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const p: ScenePose = scenePose(scene, frame, dur);
+  const p0: ScenePose = scenePose(scene, frame, dur);
+  // 続きの絵（koma）がある物は、場面の時計で、いまの1枚を先に決める（人の時計の中で決めると、前の場面から続く人が持つ物は、途中の絵から始まる）
+  const ima = (q?: PropPose) => (q?.koma ? { ...q, img: komaAt(q, frame) } : q);
+  const p: ScenePose = { ...p0, prop: ima(p0.prop), daiProp: ima(p0.daiProp) };
   const [shx, shy] = sceneShake(p, scene);
   const flip = !!scene.flip;
   const slotOf = (label?: string) => seg.chars.find((c) => c.label === label);
@@ -472,7 +475,7 @@ export const SceneV4: React.FC<{
       </>
     );
   } else if (scene.kind === "watasu") body = <>{armed("a")}{armed("c")}{daiNode}{prop}{hands(armsIn)}</>;
-  else body = scene.oku ? <>{prop}{aNode}</> : <>{aNode}{prop}</>; // narabu
+  else body = scene.oku ? <>{prop}{aNode}{daiNode}</> : <>{aNode}{prop}{daiNode}</>; // narabu
   return (
     <Shade.Provider value={seg.bg === "abstract:lightning" ? RIM : SHADOW}>
       <AbsoluteFill style={{ transform: shx || shy ? `translate(${shx}px,${shy}px)` : undefined }}>{body}</AbsoluteFill>

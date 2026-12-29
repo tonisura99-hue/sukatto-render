@@ -69,11 +69,11 @@ import type { CamView } from "./ShortV2";
 import {
   camAt3, closeLayout3, frontMixAt3, stageOf, subGeom3, SUB_INNER3, SWAY_DEG3, PEND3,
   mouthBox3, mouthOpen3, actPose3, ACT_HAND, ACT_C,
-  charMotion3, insertBox3, TALK_HZ3 as TALK_HZ, TALK_AMP3 as TALK_AMP, TREMBLE3, MOUTH_PAD3, MOUTH_SOLID3, INSERT_H3, INSERT_CY3,
+  charMotion3, insertBox3, insertDamp3, TALK_HZ3 as TALK_HZ, TALK_AMP3 as TALK_AMP, TREMBLE3, MOUTH_PAD3, MOUTH_SOLID3, INSERT_H3, INSERT_CY3,
 } from "./layoutV3";
 import type { Layout3, MouthAlt, ActKind, MoodKind } from "./layoutV3";
 import { SceneDefs, SceneV4 } from "./SceneV4"; // 改善②：場面を組む（shot.scene がある時だけ）
-import { MIRU_NAGARE, miruKabe, sceneFocus } from "./layoutV4";
+import { komaAt, MIRU_NAGARE, miruKabe, sceneFocus } from "./layoutV4";
 import type { SceneIn } from "./layoutV4";
 
 // v3 で行に足す印（tools/shots_v3.py が書く）。talker＝その行で話している人の配役名／lead＝語りの行で主に映っている人／
@@ -609,6 +609,40 @@ const BackgroundV3: React.FC<{ bg: string; seed?: number; scene?: "flow" | "wall
   );
 };
 
+// ---------- 降る雨・降る雪（場面の表の "fx": "ame"・"yuki"） ----------
+//   背景の絵に描いた雨の線は、動画では止まって見える（ep111）。奥（人の後ろ・細く遅い）と手前（mae＝人の前・太く速い）の2枚を重ねる。
+//   寄りの絵は、四角い写真の中だけに降らせる（InsertV3 の furu。写真のふちの内がわは tools/scene_v4.py が測る）
+type FuruKind = "ame" | "yuki";
+const isFuru = (k?: string): k is FuruKind => k === "ame" || k === "yuki";
+const FURU_KATAMUKI = 7.5; // 雨のかたむき（度）
+const FuruV3: React.FC<{ kind: FuruKind; mae?: boolean; w?: number; h?: number }> = ({ kind, mae, w = W, h = H }) => {
+  const frame = useCurrentFrame();
+  const ame = kind === "ame", span = h + 340, nagare = ame ? Math.tan((FURU_KATAMUKI * Math.PI) / 180) : 0;
+  const n = Math.round((ame ? (mae ? 26 : 46) : mae ? 15 : 50) * ((w * h) / (W * H)));
+  return (
+    <div style={{ position: "absolute", left: 0, top: 0, width: w, height: h, overflow: "hidden", pointerEvents: "none" }}>
+      {Array.from({ length: n }, (_, i) => {
+        const r = (s: string) => random(`furu-${kind}-${mae ? "m" : "o"}-${i}-${s}`);
+        const v = ame ? (mae ? 90 + r("v") * 24 : 54 + r("v") * 16) : mae ? 9 + r("v") * 5 : 4.5 + r("v") * 3.5; // 1コマに落ちる px
+        const d = r("y") * span + v * frame, mawari = Math.floor(d / span), y = d - mawari * span - 300;
+        const x = random(`furu-${kind}-${mae ? "m" : "o"}-${i}-x${mawari}`) * (w + h * nagare) - y * nagare;
+        if (ame) {
+          const len = mae ? 130 + r("l") * 100 : 60 + r("l") * 60;
+          return <div key={i} style={{
+            position: "absolute", left: x, top: y, width: mae ? 5 : 3, height: len, borderRadius: 3, transform: `rotate(${FURU_KATAMUKI}deg)`,
+            background: `linear-gradient(180deg, rgba(224,236,250,0) 0%, rgba(224,236,250,${mae ? 0.62 : 0.42}) 100%)`,
+          }} />;
+        }
+        const s = mae ? 17 + r("l") * 11 : 8 + r("l") * 8;
+        return <div key={i} style={{
+          position: "absolute", left: x + Math.sin(frame / (13 + r("s") * 9) + i) * (mae ? 24 : 12), top: y, width: s, height: s, borderRadius: "50%",
+          background: `rgba(255,255,255,${mae ? 0.92 : 0.8})`, boxShadow: "0 0 5px rgba(110,140,185,0.5)", filter: mae ? "blur(0.8px)" : undefined,
+        }} />;
+      })}
+    </div>
+  );
+};
+
 // ---------- P5 小物の寄り（動き続ける） ----------
 const star4 = (cx: number, cy: number, r: number) => {
   const q = r * 0.22;
@@ -617,7 +651,7 @@ const star4 = (cx: number, cy: number, r: number) => {
 const INSERT_C: Pt = [W / 2, INSERT_CY3];
 // 小物の高さ INSERT_H3＝1100（×台本の拡大）は layoutV3.ts。v2 は 780。r1 の 900 は still で小さく見えた（左右に背景が広く残る）
 const INSERT_TILT3 = [-9, 7, -4, 10, -7, 3, -11, 5];
-const InsertV3: React.FC<{ decos: ShotDeco[]; dur: number }> = ({ decos, dur }) => {
+const InsertV3: React.FC<{ decos: ShotDeco[]; dur: number; furu?: FuruKind }> = ({ decos, dur, furu }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const grow = 1 + 0.14 * Math.min(1, frame / Math.max(1, dur)); // 寄り続ける
@@ -625,7 +659,8 @@ const InsertV3: React.FC<{ decos: ShotDeco[]; dur: number }> = ({ decos, dur }) 
   const sway = Math.sin(frame / 8) * 4;
   const many = decos.length >= 2;
   const stars: React.ReactNode[] = [];
-  for (let i = 0; i < 9; i++) {
+  const hoshi = decos.every((d) => (d as ShotDeco & { hoshi?: boolean }).hoshi !== false); // 決め手の行より前の寄りは、星を出さない（熱の子・ぬれた原稿に星が出た＝ep110・ep111。印は tools/scene_v4.py が付ける）
+  for (let i = 0; hoshi && i < 9; i++) {
     const a = (i / 9) * TAU + 0.4;
     const rr = 430 + (i % 3) * 70;
     const tw = Math.max(0, Math.sin(frame / 3.5 + i * 1.9));
@@ -637,19 +672,26 @@ const InsertV3: React.FC<{ decos: ShotDeco[]; dur: number }> = ({ decos, dur }) 
       <RaysV3 c={INSERT_C} n={18} base="none" ray="#ffffff" spin={1.5} flutter={0.8} opacity={0.4} />
       <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0 }}>{stars}</svg>
       {decos.map((d, i) => {
-        const pop = spring({ frame: frame - (many ? 2 + i : d.t0 ?? 2), fps, config: { damping: 10, stiffness: 140 } });
         const cx = many ? d.x * W : INSERT_C[0];
         // 6つ目（K7）：1つだけの小物は、幅が足りなければ届くまで大きく（insertBox3 の k＝絵に掛ける拡大率。足りていれば d.scale のまま）
         const ib = many ? null : insertBox3(d as ShotDeco & { ar?: number });
+        const pop = spring({ frame: frame - (many ? 2 + i : d.t0 ?? 2), fps, config: { damping: ib ? insertDamp3(ib.w) : 10, stiffness: 140 } });
         const cy = ib ? ib.cy : d.y * H;
         const hgt = many ? 420 : INSERT_H3;
         const tilt = many ? INSERT_TILT3[i % INSERT_TILT3.length] : 0;
+        const fd = d as ShotDeco & { ar?: number; furu?: [number, number, number, number]; koma?: string[]; loop?: boolean }; // furu＝写真のふちの内がわ（左・上・右・下を、絵の幅と高さの割合で）
         return (
           <div key={`${i}-${d.img}`} style={{
             position: "absolute", left: cx, top: cy,
             transform: `translate(-50%,-50%) translateY(${hop}px) rotate(${tilt + sway}deg) scale(${pop * grow * (ib ? ib.k : d.scale ?? 1)})`,
           }}>
-            <Img src={staticFile(d.img)} style={{ height: hgt, filter: "drop-shadow(0 22px 40px rgba(0,0,0,0.5))" }} />
+            <Img src={staticFile(komaAt(fd, frame - 5))} style={{ height: hgt, filter: "drop-shadow(0 22px 40px rgba(0,0,0,0.5))" }} />
+            {furu && !many && fd.furu && fd.ar ? (
+              <div style={{ position: "absolute", left: fd.furu[0] * hgt * fd.ar, top: fd.furu[1] * hgt }}>
+                <FuruV3 kind={furu} w={(fd.furu[2] - fd.furu[0]) * hgt * fd.ar} h={(fd.furu[3] - fd.furu[1]) * hgt} />
+                <FuruV3 kind={furu} mae w={(fd.furu[2] - fd.furu[0]) * hgt * fd.ar} h={(fd.furu[3] - fd.furu[1]) * hgt} />
+              </div>
+            ) : null}
           </div>
         );
       })}
@@ -752,6 +794,7 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
           </AbsoluteFill>
           {/* 端の暗がり。四方へ 40px 広く塗る（揺れで画面が少し縮んだコマに、端に明るい線が出た＝ep100 の検品 No.20）。中心と半径は px＝濃さは前と同じ */}
           {dof ? <div style={{ position: "absolute", left: -40, top: -40, width: W + 80, height: H + 80, background: `radial-gradient(${(W / 2) * Math.SQRT2}px ${H * 0.56 * Math.SQRT2}px at ${W / 2 + 40}px ${H * 0.56 + 40}px, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%)` }} /> : null}
+          {isFuru(seg.fx) && sk !== "insert" ? <FuruV3 kind={seg.fx} /> : null}
           {sk === "closeup" && chars[0]
             ? withClock(chars[0], `cl-${chars[0].label}`,
               <ShortCloseupV3 slot={chars[0]} view={camView} talk={talkOf(chars[0].label)} mood={mood} />)
@@ -759,7 +802,7 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
           {sk === "circle" && chars[0] ? <ShortCircle slot={chars[0]} /> : null}
           {sk === "grid" ? <ShortGridV2 chars={chars} /> : null}
           {sk === "insert" && seg.deco?.length
-            ? (act ? <ActInsertV3 decos={seg.deco} dur={shot.dur} act={act} /> : <InsertV3 decos={seg.deco} dur={shot.dur} />)
+            ? (act ? <ActInsertV3 decos={seg.deco} dur={shot.dur} act={act} /> : <InsertV3 decos={seg.deco} dur={shot.dur} furu={isFuru(seg.fx) ? seg.fx : undefined} />)
             : null}
           {seg.phone ? <PhoneChat phone={seg.phone} /> : null}
           {scene ? <SceneV4 scene={scene} seg={seg} dur={shot.dur} talkOf={talkOf} view={camView} CharImg={CharImg3} /> : null}
@@ -777,7 +820,7 @@ const ShotViewV3: React.FC<{ shot: ShotV3; cuts: CutV3[]; starts: number[] }> = 
           {sk === "ots" && pulled ? <ShortOccluder slot={pulled} /> : null}
           {sk === "anchor" && pulled ? <ShortAnchor slot={pulled} /> : null}
           {seg.tint && seg.tint !== "daze" ? <AbsoluteFill style={TINT_STYLE[seg.tint]} /> : null}
-          {seg.fx && seg.fx !== "speedlines" ? <ParticleOverlay kind={seg.fx} /> : null}
+          {isFuru(seg.fx) ? (sk !== "insert" ? <FuruV3 kind={seg.fx} mae /> : null) : seg.fx && seg.fx !== "speedlines" ? <ParticleOverlay kind={seg.fx} /> : null}
         </AbsoluteFill>
       </AbsoluteFill>
       {blackN > 0 && frame < blackN ? <AbsoluteFill style={{ background: "#000" }} /> : null}

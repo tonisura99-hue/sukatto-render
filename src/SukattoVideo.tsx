@@ -1073,8 +1073,9 @@ export const OnomatopoeiaText: React.FC<{ o: { text: string; x?: number; y?: num
 };
 
 // 全画面パーティクル散布（キラキラ=祝福/花=照れ/Zzz=眠り）。絵文字はCIのNoto Emojiで描画
-export const ParticleOverlay: React.FC<{ kind: "sparkle" | "flower" | "zzz" }> = ({ kind }) => {
+export const ParticleOverlay: React.FC<{ kind: "sparkle" | "flower" | "zzz" | "ame" | "yuki" }> = ({ kind }) => {
   const frame = useCurrentFrame();
+  if (kind === "ame" || kind === "yuki") return null; // 降る雨・雪は ShortV3 の FuruV3
   const ch = kind === "sparkle" ? "✨" : kind === "flower" ? "🌸" : "💤";
   const items: React.ReactNode[] = [];
   for (let i = 0; i < 14; i++) {

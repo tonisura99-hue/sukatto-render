@@ -208,6 +208,11 @@ export const insertBox3 = (d: { scale?: number; ar?: number }): { k: number; h: 
   return { k: h / INSERT_H3, h, w: h * d.ar, cy: Math.max(INSERT_CY3, INSERT_TOP3 + h / 2) };
 };
 
+// 寄りの絵の弾み：ばねの減り方 10＝1.23倍まで行き過ぎてから戻る。画面の幅いっぱいの絵は、その3コマほど、絵の中の字が画面の外・字幕の下へ出た（ep110 の『ぷいっ』『暖房は』）
+//   → 行き過ぎた時に画面の幅を超える絵だけ 14（1.10倍まで）にする。小さい絵は今までと同じ
+export const INSERT_OVER3 = 1.23;
+export const insertDamp3 = (w: number | null): number => (w !== null && w * INSERT_OVER3 > W ? 14 : 10);
+
 // 顔の大写し：頭の幅 95%・頭の中心 y1130（v2 は 1200）。v3 は髪が字幕の下に入ってよい＝行ごとの縮小（scale<1）は使わない
 export const CLOSE_Y3 = 1130;
 export const closeLayout3 = (slot: CharSlot): Layout3 =>
