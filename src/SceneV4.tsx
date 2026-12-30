@@ -132,13 +132,14 @@ const ArmsSvg: React.FC<{ arms: ArmPose[]; people: (who: ArmPose["who"]) => Pers
 const YUBI_AR = 617 / 800;
 const HandImg: React.FC<{ hand: Hand; m?: PersonMeta }> = ({ hand, m }) => {
   if (hand.kind === "none" || !m) return null;
-  const src = hand.kind === "yubi" ? "assets/hand/yubisashi2.png" : m.grip;
-  const w = hand.kind === "yubi" ? hand.size * YUBI_AR : hand.size;
+  // 指さす手は、手のひら側の絵（yubisashi1＝親指が上に来る）。甲の側の絵（yubisashi2）を裏返して使うと、右うでの先に左手が付く。
+  // 　2枚の外の形は、左右に返すと同じ＝手の置き場・指の先（yubiTip）・当たりの線は変えず、絵の返しだけを反対にする
+  const yubi = hand.kind === "yubi", src = yubi ? "assets/hand/yubisashi1.png" : m.grip, w = yubi ? hand.size * YUBI_AR : hand.size;
   return (
     <Img src={staticFile(src)} style={{
       position: "absolute", left: hand.x, top: hand.y, width: w,
-      transform: `translate(-50%,-50%) rotate(${hand.rot}deg) scale(${hand.flip ? -1 : 1},1)`,
-      clipPath: hand.kind === "yubi" ? "inset(0 0 19% 0)" : undefined, // 手の絵の手首（四角い切り口）は使わない＝腕の先の丸でつなぐ
+      transform: `translate(-50%,-50%) rotate(${hand.rot}deg) scale(${hand.flip !== yubi ? -1 : 1},1)`,
+      clipPath: yubi ? "inset(0 0 19% 0)" : undefined, // 手の絵の手首（四角い切り口）は使わない＝腕の先の丸でつなぐ
     }} />
   );
 };
