@@ -676,7 +676,10 @@ const FuruV3: React.FC<{ kind: FuruKind; mae?: boolean; w?: number; h?: number }
 
 // ---------- ただよう煙（場面の表の "fx"："kemuri"＝濃い・"kemuri_deru"＝出はじめ・"kemuri_usui"＝うすい） ----------
 //   背景に描いた煙は、動画では止まって見える（雨と同じ）。奥（人の後ろ・画面いっぱい）と手前（mae＝左右の下のすみだけ＝顔・手・物にかけない）の2枚で、
-//   白い玉が、ふくらみながらゆっくり上へ流れて消える。玉の出はじめと消えぎわは、すき通っている＝ちらつかない
+//   白いもやが、ふくらみながらゆっくり上へ流れて消える。出はじめと消えぎわは、すき通っている＝ちらつかない
+//   1つのもやは、大小4つのやわらかい丸の集まり（もくもく）。どの丸も、うすい灰色のかげを通って、箱の中で必ず 0 になる
+//   ＝ふちで濃さが残ると、しゃぼん玉のような丸い線が見える（ep113 の検品で見つかった）
+const MOKU = [[0.32, 0.45, 0.27], [0.67, 0.41, 0.29], [0.49, 0.3, 0.26], [0.5, 0.52, 0.45]]; // 横・たて・半径（箱の幅の割合）。前の物ほど上に重なる
 type KemuriKind = "kemuri" | "kemuri_deru" | "kemuri_usui";
 const isKemuri = (k?: string): k is KemuriKind => k === "kemuri" || k === "kemuri_deru" || k === "kemuri_usui";
 const KemuriV3: React.FC<{ kind: KemuriKind; mae?: boolean }> = ({ kind, mae }) => {
@@ -692,13 +695,13 @@ const KemuriV3: React.FC<{ kind: KemuriKind; mae?: boolean }> = ({ kind, mae }) 
         const life = 80 + r("life") * 56, t = frame + r("t") * life, mawari = Math.floor(t / life), p = t / life - mawari; // p＝1つの玉の、出てから消えるまで 0→1
         const rr = (s: string) => r(`${s}${mawari}`);
         const e = made(i * (mae ? 3 : 1.4), 14);
-        const size = (mae ? 360 : 440) + rr("s") * (mae ? 200 : 360);
+        const size = ((mae ? 360 : 440) + rr("s") * (mae ? 200 : 360)) * (mae ? 1.1 : 1.3); // 見える大きさは、箱の約9割。手前は小さめ（札や手にかけない）
         const x = mae ? (i % 2 ? W : 0) + (rr("x") - 0.5) * 420 : rr("x") * (W + 160) - 80 + (rr("d") - 0.5) * 240 * p;
         const y = (mae ? 1760 + rr("y") * 260 - 110 * p : 560 + rr("y") * 1380 - 260 * p) + (1 - e) * 420;
         return <div key={i} style={{
-          position: "absolute", left: x - size / 2, top: y - size / 2, width: size, height: size, borderRadius: "50%",
+          position: "absolute", left: x - size / 2, top: y - size / 2, width: size, height: size,
           transform: `scale(${0.7 + 0.5 * p})`, opacity: Math.sin(Math.PI * p) * (mae ? 0.85 : 0.95) * (usui ? 0.6 : 1) * e,
-          background: "radial-gradient(circle at 45% 40%, rgba(255,255,255,0.98) 0%, rgba(250,251,253,0.95) 26%, rgba(232,237,244,0.8) 42%, rgba(218,225,235,0.42) 54%, rgba(218,225,235,0.12) 63%, rgba(218,225,235,0) 70%)",
+          background: MOKU.map(([mx, my, mr], k) => `radial-gradient(circle ${Math.round(size * mr)}px at ${Math.round(size * (mx + (rr(`mx${k}`) - 0.5) * 0.08))}px ${Math.round(size * (my + (rr(`my${k}`) - 0.5) * 0.08))}px, rgba(255,255,255,0.96) 0%, rgba(253,254,255,0.92) 40%, rgba(226,232,241,0.7) 66%, rgba(208,217,230,0.34) 84%, rgba(206,215,229,0) 100%)`).join(","),
         }} />;
       })}
     </AbsoluteFill>
